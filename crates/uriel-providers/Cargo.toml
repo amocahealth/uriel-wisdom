@@ -1,0 +1,21 @@
+[package]
+name = "uriel-providers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Embedding, reasoning, and decision providers for Uriel (local fastembed, deterministic fallback, and Gemini in M3)"
+
+[features]
+default = []
+local-fastembed = ["dep:fastembed", "dep:tokio"]
+
+[dependencies]
+uriel-core.workspace = true
+async-trait.workspace = true
+blake3.workspace = true
+fastembed = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+
+[dev-dependencies]
+tokio.workspace = true

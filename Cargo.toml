@@ -1,0 +1,32 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/uriel-core",
+    "crates/uriel-providers",
+    "crates/uriel-surreal",
+    "crates/uriel-engine",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+authors = ["Uriel Contributors"]
+
+[workspace.dependencies]
+uriel-core = { path = "crates/uriel-core" }
+uriel-providers = { path = "crates/uriel-providers" }
+uriel-surreal = { path = "crates/uriel-surreal" }
+
+async-trait = "0.1"
+blake3 = "1"
+chrono = { version = "0.4", features = ["serde"] }
+fastembed = { version = "8.1", default-features = false, features = ["online", "ort-download-binaries"] }
+futures-core = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+surrealdb = { version = "4.1", default-features = false }
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync"] }
+tracing = "0.1"
+uuid = { version = "1", features = ["v7", "serde"] }

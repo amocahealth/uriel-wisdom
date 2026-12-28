@@ -1,0 +1,20 @@
+services:
+  surrealdb:
+    image: surrealdb/surrealdb:latest
+    container_name: uriel-surrealdb
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - uriel-surreal-data:/data
+    environment:
+      - SURREAL_USER=${SURREAL_USER:-root}
+      - SURREAL_PASS=${SURREAL_PASS:-secret}
+    command:
+      - start
+      - --bind
+      - 0.0.0.0:8000
+      - surrealkv:/data/uriel.db
+
+volumes:
+  uriel-surreal-data:

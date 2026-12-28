@@ -1,0 +1,17 @@
+[package]
+name = "uriel-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Orchestration layer for Uriel: private thinking sessions, discussion rooms, and consensus evaluation"
+
+[dependencies]
+uriel-core.workspace = true
+chrono.workspace = true
+
+[dev-dependencies]
+uriel-providers.workspace = true
+uriel-surreal.workspace = true
+serde_json.workspace = true
+tokio.workspace = true

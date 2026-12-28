@@ -1,0 +1,29 @@
+[package]
+name = "uriel-surreal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "SurrealDB 4.x storage adapter, migrations, and hybrid RRF recall for Uriel"
+
+[features]
+default = ["kv-mem"]
+kv-mem = ["surrealdb/kv-mem"]
+kv-surrealkv = ["surrealdb/kv-surrealkv"]
+protocol-ws = ["surrealdb/protocol-ws"]
+
+[dependencies]
+uriel-core.workspace = true
+async-trait.workspace = true
+chrono.workspace = true
+futures-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+surrealdb = { workspace = true }
+tokio = { workspace = true }
+tracing.workspace = true
+
+[dev-dependencies]
+uriel-providers.workspace = true
+tokio.workspace = true
+tempfile = "3"
