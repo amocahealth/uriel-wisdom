@@ -7,10 +7,7 @@ use uriel_core::{Result, SchemaMeta, UrielError};
 
 use crate::convert::{SchemaMetaRow, rid};
 
-/// Current bundled schema migration version.
-pub const SCHEMA_VERSION: u32 = 1;
-
-const MIGRATION_0001: &str = include_str!("../../../schema/0001_init.surql");
+include!(concat!(env!("OUT_DIR"), "/migrations.rs"));
 
 /// Apply schema migrations and strictly verify `embed_model` + `embed_dim` compatibility.
 pub async fn ensure_schema(
@@ -38,26 +35,88 @@ pub async fn ensure_schema(
 
     if let Some(row) = existing {
         let meta: SchemaMeta = row.into();
-        meta.verify_compatibility(SCHEMA_VERSION, embed_model, embed_dim)?;
+        if meta.embed_model != embed_model || meta.embed_dim != embed_dim {
+            return Err(UrielError::EmbeddingMismatch {
+                expected_model: meta.embed_model,
+                expected_dim: meta.embed_dim,
+                actual_model: embed_model.to_owned(),
+                actual_dim: embed_dim,
+            });
+        }
+        if meta.version > SCHEMA_VERSION {
+            return Err(UrielError::SchemaMismatch {
+                database: meta.version,
+                expected: SCHEMA_VERSION,
+            });
+        }
+        if meta.version < SCHEMA_VERSION {
+            apply_migrations(db, meta.version, embed_model, embed_dim).await?;
+            return write_schema_meta(db, embed_model, embed_dim).await;
+        }
         return Ok(meta);
     }
 
-    // Fresh database — apply 0001_init.surql with the active embedding dimension.
-    let sql = MIGRATION_0001.replace("{{EMBED_DIM}}", &embed_dim.to_string());
-    let resp = db
-        .query(sql)
-        .await
-        .map_err(|e| UrielError::Storage(format!("failed applying migration 0001: {e}")))?;
-    resp.check()
-        .map_err(|e| UrielError::Storage(format!("migration 0001 returned error: {e}")))?;
+    apply_migrations(db, 0, embed_model, embed_dim).await?;
+    write_schema_meta(db, embed_model, embed_dim).await
+}
 
+async fn apply_migrations(
+    db: &Surreal<Any>,
+    from_version: u32,
+    embed_model: &str,
+    embed_dim: usize,
+) -> Result<()> {
+    for migration in MIGRATIONS
+        .iter()
+        .filter(|migration| migration.version > from_version)
+    {
+        let sql = migration
+            .sql
+            .replace("{{EMBED_DIM}}", &embed_dim.to_string());
+        let response = db.query(sql).await.map_err(|error| {
+            UrielError::Storage(format!(
+                "failed applying migration {}: {error}",
+                migration.file_name
+            ))
+        })?;
+        response.check().map_err(|error| {
+            UrielError::Storage(format!(
+                "migration {} returned error: {error}",
+                migration.file_name
+            ))
+        })?;
+        info!(
+            version = migration.version,
+            file_name = migration.file_name,
+            embed_dim,
+            "applied Uriel SurrealDB schema migration"
+        );
+        write_schema_meta_at(db, embed_model, embed_dim, migration.version).await?;
+    }
+    Ok(())
+}
+
+async fn write_schema_meta(
+    db: &Surreal<Any>,
+    embed_model: &str,
+    embed_dim: usize,
+) -> Result<SchemaMeta> {
+    write_schema_meta_at(db, embed_model, embed_dim, SCHEMA_VERSION).await
+}
+
+async fn write_schema_meta_at(
+    db: &Surreal<Any>,
+    embed_model: &str,
+    embed_dim: usize,
+    version: u32,
+) -> Result<SchemaMeta> {
     let meta_id = rid("schema_meta", "current");
     let mut meta_resp = db
         .query(
-            "CREATE $id CONTENT { version: $version, embed_model: $model, embed_dim: $dim, applied_at: time::now() }",
+            "UPSERT $id CONTENT { version: $version, embed_model: $model, embed_dim: $dim, applied_at: time::now() }",
         )
         .bind(("id", meta_id))
-        .bind(("version", i64::from(SCHEMA_VERSION)))
+        .bind(("version", i64::from(version)))
         .bind(("model", embed_model.to_owned()))
         .bind(("dim", embed_dim as i64))
         .await
@@ -78,4 +137,18 @@ pub async fn ensure_schema(
             );
         })
         .ok_or_else(|| UrielError::Storage("schema_meta creation returned empty result".into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bundled_schema_uses_the_requested_embedding_dimension() {
+        assert!(!MIGRATIONS.is_empty());
+        let sql = MIGRATIONS[0].sql.replace("{{EMBED_DIM}}", "1024");
+
+        assert!(sql.contains("HNSW DIMENSION 1024"));
+        assert!(!sql.contains("{{EMBED_DIM}}"));
+    }
 }

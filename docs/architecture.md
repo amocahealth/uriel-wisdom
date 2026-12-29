@@ -163,17 +163,17 @@ This schema explicitly targets **SurrealDB 4.x** syntax and behavior:
 
 ### 4.3 Core Node Tables
 
-The authoritative, versioned schema is [`schema/0001_init.surql`](../schema/0001_init.surql), applied by the [`uriel-surreal` migration module](../crates/uriel-surreal/src/migrate.rs). The domain records and enums are defined in [`uriel-core`](../crates/uriel-core/src/types.rs).
+The authoritative, versioned schema is [`schema/0001_core_schema.surql`](../schema/0001_core_schema.surql), applied by the [`uriel-surreal` migration module](../crates/uriel-surreal/src/migrate.rs). The domain records and enums are defined in [`uriel-core`](../crates/uriel-core/src/types.rs).
 
 At a conceptual level, the model centers on agents, rooms, private thoughts, shared messages, long-term memories, and decisions. The schema also defines metadata for embedding compatibility and supporting records for graph relationships.
 
 ### 4.4 Typed Graph Relation Tables (`TYPE RELATION`)
 
-Relation records connect agents to rooms and content, represent replies and votes, and preserve epistemic and lifecycle links such as support, contradiction, derivation, and supersession. Their authoritative definitions also live in [`schema/0001_init.surql`](../schema/0001_init.surql); the typed relation kinds are in [`uriel-core`](../crates/uriel-core/src/types.rs).
+Relation records connect agents to rooms and content, represent replies and votes, and preserve epistemic and lifecycle links such as support, contradiction, derivation, and supersession. Their authoritative definitions also live in [`schema/0001_core_schema.surql`](../schema/0001_core_schema.surql); the typed relation kinds are in [`uriel-core`](../crates/uriel-core/src/types.rs).
 
 ### 4.5 Indexes (B-Tree, Full-Text BM25 & HNSW)
 
-The schema migration defines the embedding contract metadata, uniqueness and ordering constraints, and indexes required by the active SurrealDB schema. Consult [`schema/0001_init.surql`](../schema/0001_init.surql) for current definitions; migration-time embedding compatibility checks are implemented in [`migrate.rs`](../crates/uriel-surreal/src/migrate.rs).
+The schema migration defines the embedding contract metadata, uniqueness and ordering constraints, and indexes required by the active SurrealDB schema. Consult [`schema/0001_core_schema.surql`](../schema/0001_core_schema.surql) for current definitions; migration-time embedding compatibility checks are implemented in [`migrate.rs`](../crates/uriel-surreal/src/migrate.rs).
 
 ---
 
@@ -372,7 +372,7 @@ Any implementation must derive caller identity from trusted transport authentica
 
 ### 11.1 Workspace and Implementations
 
-The current workspace membership is maintained in [`Cargo.toml`](../Cargo.toml). The implemented crate APIs are in [`uriel-core`](../crates/uriel-core/src/lib.rs), [`uriel-engine`](../crates/uriel-engine/src/lib.rs), [`uriel-providers`](../crates/uriel-providers/src/lib.rs), [`uriel-surreal`](../crates/uriel-surreal/src/lib.rs), and [`uriel-cli`](../crates/uriel-cli/src/main.rs). The schema and local database service are maintained separately in [`schema/0001_init.surql`](../schema/0001_init.surql) and [`docker-compose.yml`](../deploy/docker-compose.yml).
+The current workspace membership is maintained in [`Cargo.toml`](../Cargo.toml). The implemented crate APIs are in [`uriel-core`](../crates/uriel-core/src/lib.rs), [`uriel-engine`](../crates/uriel-engine/src/lib.rs), [`uriel-providers`](../crates/uriel-providers/src/lib.rs), [`uriel-surreal`](../crates/uriel-surreal/src/lib.rs), and [`uriel-cli`](../crates/uriel-cli/src/main.rs). The schema and local database service are maintained separately in [`schema/0001_core_schema.surql`](../schema/0001_core_schema.surql) and [`docker-compose.yml`](../deploy/docker-compose.yml).
 
 The MCP server remains a proposed extension. `uriel-cli` provides bounded quick or deliberate reasoning through selected API and CLI backends. It does not own general agent execution; Antigravity remains an external runtime recipe because its managed agent API executes tools.
 

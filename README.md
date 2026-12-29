@@ -228,7 +228,7 @@ The opt-in `MultiQueryRetriever` keeps the original question, adds bounded alter
 
 The SurrealDB adapter includes:
 
-- schema migration `0001_init.surql`;
+- core data schema migration `0001_core_schema.surql`;
 - embedding model and dimension metadata guards;
 - in-memory, SurrealKV, and WebSocket connection modes;
 - BM25 text support, vector storage, RRF fusion, and cognitive reranking hooks;
@@ -399,7 +399,7 @@ The roadmap above targets complementary integration rather than replacing these 
 │   ├── deployment-and-security.md
 │   └── integration-guide.md
 ├── schema/
-│   └── 0001_init.surql
+│   └── 0001_core_schema.surql
 ├── Cargo.toml
 └── rust-toolchain.toml
 ```

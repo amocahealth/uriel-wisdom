@@ -1,4 +1,4 @@
--- Uriel schema migration 0001 (SurrealDB 4.x)
+-- Uriel core data schema migration 0001 (SurrealDB 4.x)
 -- Template parameter: {{EMBED_DIM}} replaced at migration time from active EmbeddingProvider.
 
 -- Analyzer for BM25 full-text recall (handles code identifiers & prose)

@@ -76,13 +76,21 @@ impl BroadcastEventBus {
     pub fn subscribe_raw(&self) -> broadcast::Receiver<UrielEvent> {
         self.raw_tx.subscribe()
     }
+
+    fn room_subscriptions(
+        &self,
+    ) -> std::sync::MutexGuard<'_, Vec<(RoomId, mpsc::Sender<UrielEvent>)>> {
+        self.room_subs
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
 }
 
 #[async_trait]
 impl EventBus for BroadcastEventBus {
     async fn subscribe_room(&self, room: &RoomId) -> Result<EventStream> {
         let (tx, rx) = mpsc::channel(self.capacity);
-        let mut subs = self.room_subs.lock().expect("event bus mutex poisoned");
+        let mut subs = self.room_subscriptions();
         subs.retain(|(_, sender)| !sender.is_closed());
         subs.push((room.clone(), tx));
         Ok(Box::pin(RoomMpscStream { rx }))
@@ -90,7 +98,7 @@ impl EventBus for BroadcastEventBus {
 
     async fn publish(&self, event: UrielEvent) -> Result<()> {
         let _ = self.raw_tx.send(event.clone());
-        let mut subs = self.room_subs.lock().expect("event bus mutex poisoned");
+        let mut subs = self.room_subscriptions();
         subs.retain(|(room, sender)| {
             if sender.is_closed() {
                 return false;
