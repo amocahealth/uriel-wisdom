@@ -150,17 +150,9 @@ See [Architecture](./docs/architecture.md) for the full data model, memory taxon
 
 ## Quick start
 
-Add the crates you need as path dependencies while developing within this repository:
+Explore the workspace crates from the [workspace manifest](./Cargo.toml). The complete dependency declarations and crate-specific features are in each crate's [`Cargo.toml`](./crates/uriel-core/Cargo.toml), [`Cargo.toml`](./crates/uriel-engine/Cargo.toml), [`Cargo.toml`](./crates/uriel-providers/Cargo.toml), and [`Cargo.toml`](./crates/uriel-surreal/Cargo.toml).
 
-```toml
-[dependencies]
-uriel-core = { path = "crates/uriel-core" }
-uriel-engine = { path = "crates/uriel-engine" }
-uriel-providers = { path = "crates/uriel-providers" }
-uriel-surreal = { path = "crates/uriel-surreal" }
-```
-
-For the first run, start with the in-memory database and built-in deterministic embedder. This is the lowest-friction setup for tests and local experiments; it does not persist data between processes.
+For the first run, use the in-memory database and deterministic embedder in the [embedded integration tests](./crates/uriel-surreal/tests/mem_integration.rs). This is the lowest-friction setup for tests and local experiments; it does not persist data between processes.
 
 ## Key capabilities
 
@@ -286,35 +278,7 @@ Override credentials when needed:
 SURREAL_USER=root SURREAL_PASS=change-me docker compose -f deploy/docker-compose.yml up -d
 ```
 
-For application code, build `uriel-surreal` with `protocol-ws` and use a configuration such as:
-
-```rust
-use uriel_surreal::{AuthConfig, ConnectConfig, SurrealStore};
-
-let cfg = ConnectConfig {
-    uri: "ws://127.0.0.1:8000".into(),
-    namespace: "uriel".into(),
-    database: "main".into(),
-    auth: Some(AuthConfig {
-        username: "root".into(),
-        password: "secret".into(),
-    }),
-    embed_model: "uriel/deterministic-hash-v1".into(),
-    embed_dim: 1024,
-};
-
-let store = SurrealStore::connect(cfg).await?;
-store.shutdown().await?;
-```
-
-For isolated tests and examples, `mem://` is the fastest setup:
-
-```rust
-use uriel_surreal::{ConnectConfig, SurrealStore};
-
-let cfg = ConnectConfig::memory("uriel/deterministic-hash-v1", 1024);
-let store = SurrealStore::connect(cfg).await?;
-```
+For application setup, enable the [`protocol-ws` feature](./crates/uriel-surreal/Cargo.toml) and follow the [`ConnectConfig` / `SurrealStore` implementation](./crates/uriel-surreal/src/store.rs). The in-memory setup used by tests is also shown in the [SurrealDB integration tests](./crates/uriel-surreal/tests/mem_integration.rs).
 
 For an embedded persistent store, enable `kv-surrealkv` and use:
 
@@ -327,64 +291,7 @@ The Compose credentials are development defaults only; set strong credentials an
 
 ## Deliberation example
 
-```rust
-use std::sync::Arc;
-
-use serde_json::json;
-use uriel_core::{
-    EmbeddingProvider, MemoryStore, NewAgent, NewRoom, ParticipantRole,
-    RoomPhase, TurnPolicy, Visibility,
-};
-use uriel_engine::DiscussionRoom;
-use uriel_providers::DeterministicEmbedder;
-use uriel_surreal::{
-    BroadcastEventBus, ConnectConfig, SurrealStore,
-};
-
-let embedder = Arc::new(DeterministicEmbedder::default());
-let store = Arc::new(
-    SurrealStore::connect(
-        ConnectConfig::memory(embedder.model_id(), embedder.dimension()),
-    )
-    .await?,
-);
-let events = Arc::new(BroadcastEventBus::default());
-
-let alice = store
-    .register_agent(NewAgent {
-        id: None,
-        name: "Alice".into(),
-        role: "researcher".into(),
-        capabilities: vec!["research".into()],
-        model_meta: json!({}),
-    })
-    .await?;
-
-let room_record = store
-    .create_room(NewRoom {
-        title: "Architecture review".into(),
-        goal: "Choose a database strategy".into(),
-        visibility: Visibility::Room,
-        turn_policy: TurnPolicy::PhaseGated,
-        consensus_policy: Default::default(),
-        moderator: Some(alice.id.clone()),
-        created_by: alice.id.clone(),
-    })
-    .await?;
-
-let room = DiscussionRoom::new(
-    room_record.id,
-    store,
-    embedder,
-    events,
-);
-
-room.join(&alice.id, ParticipantRole::Moderator).await?;
-room.advance_phase(RoomPhase::Open, RoomPhase::Divergent)
-    .await?;
-```
-
-This example can be embedded in an async binary or test. A complete private-think, promote, debate, vote, and resolve lifecycle is available in [`crates/uriel-engine/tests/deliberation.rs`](./crates/uriel-engine/tests/deliberation.rs).
+The [end-to-end deliberation test](./crates/uriel-engine/tests/deliberation.rs) demonstrates agent registration, room creation, private thought promotion, discussion, evidence linking, voting, consensus, and event checks. The corresponding orchestration APIs are in [`thinking.rs`](./crates/uriel-engine/src/thinking.rs) and [`discussion.rs`](./crates/uriel-engine/src/discussion.rs).
 
 ## Related projects and alternatives
 

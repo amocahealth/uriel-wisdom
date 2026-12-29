@@ -1,11 +1,11 @@
 # Uriel — Multi-Agent Thinking & Shared Discussion Memory Framework
 
 > *"Uriel" — the wisdom of God.*  
-> **Status:** Design Specification (v0.2 — no implementation code yet)  
-> **Target Runtime:** Rust **nightly** (`rust-toolchain.toml`: `channel = "nightly"`, Edition `2024`)  
-> **Database:** SurrealDB `4.x` (`surrealdb = "4.1.5"` — embedded `mem://`, persistent embedded `surrealkv://`, and remote `ws://` server via Docker Compose)  
-> **Default Remote Provider:** Google Gemini (`gemini-embedding-2`, `gemini-4-hydrogen`, optional `gemini-4-carbon`, calibrated conflict checks via `gemini-decision-1`)  
-> **Primary External Agent Interface:** MCP Server (`uriel-mcp` using official Rust SDK `rmcp` v3.17, stdio + Streamable HTTP)
+> **Status:** Architecture and product roadmap; see the [README](../README.md) for current implementation status.
+> **Target Runtime:** Rust beta, Edition `2024` (see [`rust-toolchain.toml`](../rust-toolchain.toml))
+> **Database:** SurrealDB `4.x` with in-memory, optional embedded-persistent, and optional WebSocket modes
+> **Provider Integrations:** Provider traits and local implementations exist; hosted provider integrations remain future work
+> **External Agent Interface:** MCP is a proposed integration and is not included in the current workspace
 
 ---
 
@@ -149,259 +149,19 @@ This schema explicitly targets **SurrealDB 4.x** syntax and behavior:
 - **`DEFINE INDEX ... OVERWRITE`:** In 4.x, identical definitions update metadata without triggering a full index rebuild.
 - **`LIVE SELECT`:** Must target a table directly (no graph traversals inside `LIVE SELECT`), fires strictly **on transaction commit** (4.0+ behavior), and requires a `FULLTEXT` index if filtering with `@@`.
 
-### 4.3 Core Node Tables (`schema/0001_init.surql`)
+### 4.3 Core Node Tables
 
-```surrealql
--- Analyzer for BM25 full-text recall (handles code identifiers & prose)
-DEFINE ANALYZER OVERWRITE memory_analyzer
-    TOKENIZERS blank, class, camel, punct
-    FILTERS lowercase, snowball(english);
+The authoritative, versioned schema is [`schema/0001_init.surql`](../schema/0001_init.surql), applied by the [`uriel-surreal` migration module](../crates/uriel-surreal/src/migrate.rs). The domain records and enums are defined in [`uriel-core`](../crates/uriel-core/src/types.rs).
 
--- ── Agents ──────────────────────────────────────────────────────────────
-DEFINE TABLE OVERWRITE agent SCHEMAFULL;
-DEFINE FIELD OVERWRITE name           ON agent TYPE string;
-DEFINE FIELD OVERWRITE role           ON agent TYPE string;
-DEFINE FIELD OVERWRITE capabilities   ON agent TYPE array<string> DEFAULT [];
-DEFINE FIELD OVERWRITE model_meta     ON agent TYPE object FLEXIBLE DEFAULT {};
-DEFINE FIELD OVERWRITE status         ON agent TYPE string
-    ASSERT $value IN ['idle', 'thinking', 'discussing', 'offline'] DEFAULT 'idle';
-DEFINE FIELD OVERWRITE created_at     ON agent TYPE datetime DEFAULT time::now();
-
--- ── Discussion Rooms ────────────────────────────────────────────────────
-DEFINE TABLE OVERWRITE room SCHEMAFULL;
-DEFINE FIELD OVERWRITE title            ON room TYPE string;
-DEFINE FIELD OVERWRITE goal             ON room TYPE string;
-DEFINE FIELD OVERWRITE visibility       ON room TYPE string
-    ASSERT $value IN ['private', 'room', 'shared'] DEFAULT 'room';
-DEFINE FIELD OVERWRITE phase            ON room TYPE string
-    ASSERT $value IN [
-        'open', 'divergent', 'pitch', 'debate',
-        'synthesis', 'consensus', 'closed', 'archived'
-    ] DEFAULT 'open';
-DEFINE FIELD OVERWRITE turn_policy      ON room TYPE string
-    ASSERT $value IN ['free_form', 'round_robin', 'moderated', 'phase_gated']
-    DEFAULT 'phase_gated';
-DEFINE FIELD OVERWRITE consensus_policy ON room TYPE object FLEXIBLE DEFAULT {
-    strategy: 'majority',   -- 'unanimous' | 'majority' | 'quorum' | 'moderator'
-    quorum: 2,
-    min_confidence: 0.65,
-    max_rounds: 5
-};
-DEFINE FIELD OVERWRITE round            ON room TYPE int DEFAULT 0;
-DEFINE FIELD OVERWRITE next_seq         ON room TYPE int DEFAULT 0;
-DEFINE FIELD OVERWRITE active_speaker   ON room TYPE option<record<agent>>;
-DEFINE FIELD OVERWRITE moderator        ON room TYPE option<record<agent>>;
-DEFINE FIELD OVERWRITE created_by       ON room TYPE record<agent>;
-DEFINE FIELD OVERWRITE created_at       ON room TYPE datetime DEFAULT time::now();
-DEFINE FIELD OVERWRITE updated_at       ON room TYPE datetime DEFAULT time::now();
-DEFINE FIELD OVERWRITE closed_at        ON room TYPE option<datetime>;
-
--- ── Private / Promoted Thoughts ─────────────────────────────────────────
-DEFINE TABLE OVERWRITE thought SCHEMAFULL;
-DEFINE FIELD OVERWRITE author         ON thought TYPE record<agent>;
-DEFINE FIELD OVERWRITE room           ON thought TYPE option<record<room>>;
-DEFINE FIELD OVERWRITE kind           ON thought TYPE string
-    ASSERT $value IN [
-        'hypothesis', 'observation', 'critique',
-        'plan', 'reflection', 'question'
-    ];
-DEFINE FIELD OVERWRITE visibility     ON thought TYPE string
-    ASSERT $value IN ['private', 'room', 'shared'] DEFAULT 'private';
-DEFINE FIELD OVERWRITE content        ON thought TYPE string;
-DEFINE FIELD OVERWRITE parent         ON thought TYPE option<record<thought>>;
-DEFINE FIELD OVERWRITE confidence     ON thought TYPE float
-    ASSERT $value >= 0.0 AND $value <= 1.0 DEFAULT 0.5;
-DEFINE FIELD OVERWRITE tags           ON thought TYPE array<string> DEFAULT [];
-DEFINE FIELD OVERWRITE promoted_at    ON thought TYPE option<datetime>;
-DEFINE FIELD OVERWRITE content_hash   ON thought TYPE string;
-DEFINE FIELD OVERWRITE embedding      ON thought TYPE option<array<float>>;
-DEFINE FIELD OVERWRITE created_at     ON thought TYPE datetime DEFAULT time::now();
-
--- ── Discussion Messages (Shared Turns) ──────────────────────────────────
-DEFINE TABLE OVERWRITE message SCHEMAFULL;
-DEFINE FIELD OVERWRITE room           ON message TYPE record<room>;
-DEFINE FIELD OVERWRITE author         ON message TYPE record<agent>;
-DEFINE FIELD OVERWRITE seq            ON message TYPE int;
-DEFINE FIELD OVERWRITE round          ON message TYPE int DEFAULT 0;
-DEFINE FIELD OVERWRITE kind           ON message TYPE string
-    ASSERT $value IN [
-        'statement', 'proposal', 'rebuttal', 'synthesis',
-        'question', 'evidence', 'decision_notice'
-    ];
-DEFINE FIELD OVERWRITE content        ON message TYPE string;
-DEFINE FIELD OVERWRITE thread_root    ON message TYPE option<record<message>>;
-DEFINE FIELD OVERWRITE token_count    ON message TYPE int DEFAULT 0;
-DEFINE FIELD OVERWRITE confidence     ON message TYPE float
-    ASSERT $value >= 0.0 AND $value <= 1.0 DEFAULT 0.7;
-DEFINE FIELD OVERWRITE tags           ON message TYPE array<string> DEFAULT [];
-DEFINE FIELD OVERWRITE content_hash   ON message TYPE string;
-DEFINE FIELD OVERWRITE embedding      ON message TYPE option<array<float>>;
-DEFINE FIELD OVERWRITE created_at     ON message TYPE datetime DEFAULT time::now();
-
--- ── Long-Term Distilled Memories ────────────────────────────────────────
-DEFINE TABLE OVERWRITE memory SCHEMAFULL;
-DEFINE FIELD OVERWRITE kind           ON memory TYPE string
-    ASSERT $value IN ['episodic', 'semantic', 'procedural', 'decision'];
-DEFINE FIELD OVERWRITE scope          ON memory TYPE string
-    ASSERT $value IN ['private', 'room', 'shared'] DEFAULT 'shared';
-DEFINE FIELD OVERWRITE owner          ON memory TYPE option<record<agent>>;
-DEFINE FIELD OVERWRITE room           ON memory TYPE option<record<room>>;
-DEFINE FIELD OVERWRITE content        ON memory TYPE string;
-DEFINE FIELD OVERWRITE summary        ON memory TYPE option<string>;
-DEFINE FIELD OVERWRITE importance     ON memory TYPE float
-    ASSERT $value >= 0.0 AND $value <= 1.0 DEFAULT 0.5;
-DEFINE FIELD OVERWRITE confidence     ON memory TYPE float
-    ASSERT $value >= 0.0 AND $value <= 1.0 DEFAULT 0.7;
-DEFINE FIELD OVERWRITE access_count   ON memory TYPE int DEFAULT 0;
-DEFINE FIELD OVERWRITE last_accessed  ON memory TYPE option<datetime>;
-DEFINE FIELD OVERWRITE valid_from     ON memory TYPE datetime DEFAULT time::now();
-DEFINE FIELD OVERWRITE valid_until    ON memory TYPE option<datetime>;
-DEFINE FIELD OVERWRITE superseded_by  ON memory TYPE option<record<memory>>;
-DEFINE FIELD OVERWRITE tags           ON memory TYPE array<string> DEFAULT [];
-DEFINE FIELD OVERWRITE metadata       ON memory TYPE object FLEXIBLE DEFAULT {};
-DEFINE FIELD OVERWRITE content_hash   ON memory TYPE string;
-DEFINE FIELD OVERWRITE embedding      ON memory TYPE option<array<float>>;
-DEFINE FIELD OVERWRITE created_at     ON memory TYPE datetime DEFAULT time::now();
-
--- ── Decisions (Crystallized Room Outcomes) ──────────────────────────────
-DEFINE TABLE OVERWRITE decision SCHEMAFULL;
-DEFINE FIELD OVERWRITE room            ON decision TYPE record<room>;
-DEFINE FIELD OVERWRITE version         ON decision TYPE int DEFAULT 1;
-DEFINE FIELD OVERWRITE title           ON decision TYPE string;
-DEFINE FIELD OVERWRITE summary         ON decision TYPE string;
-DEFINE FIELD OVERWRITE rationale       ON decision TYPE string;
-DEFINE FIELD OVERWRITE status          ON decision TYPE string
-    ASSERT $value IN ['proposed', 'accepted', 'rejected', 'superseded']
-    DEFAULT 'proposed';
-DEFINE FIELD OVERWRITE confidence      ON decision TYPE float
-    ASSERT $value >= 0.0 AND $value <= 1.0 DEFAULT 0.5;
-DEFINE FIELD OVERWRITE consensus_score ON decision TYPE option<float>;
-DEFINE FIELD OVERWRITE proposed_by     ON decision TYPE record<agent>;
-DEFINE FIELD OVERWRITE superseded_by   ON decision TYPE option<record<decision>>;
-DEFINE FIELD OVERWRITE created_at      ON decision TYPE datetime DEFAULT time::now();
-DEFINE FIELD OVERWRITE resolved_at     ON decision TYPE option<datetime>;
-
--- ── Canonical Entities (Optional Multi-Hop Anchors) ─────────────────────
-DEFINE TABLE OVERWRITE entity SCHEMAFULL;
-DEFINE FIELD OVERWRITE name           ON entity TYPE string;
-DEFINE FIELD OVERWRITE kind           ON entity TYPE string DEFAULT 'concept';
-DEFINE FIELD OVERWRITE canonical_key  ON entity TYPE string;
-DEFINE FIELD OVERWRITE created_at     ON entity TYPE datetime DEFAULT time::now();
-
--- ── Cursors / Checkpoints (Replay & Resumability) ───────────────────────
-DEFINE TABLE OVERWRITE checkpoint SCHEMAFULL;
-DEFINE FIELD OVERWRITE agent          ON checkpoint TYPE record<agent>;
-DEFINE FIELD OVERWRITE room           ON checkpoint TYPE record<room>;
-DEFINE FIELD OVERWRITE last_seq       ON checkpoint TYPE int DEFAULT 0;
-DEFINE FIELD OVERWRITE updated_at     ON checkpoint TYPE datetime DEFAULT time::now();
-```
+At a conceptual level, the model centers on agents, rooms, private thoughts, shared messages, long-term memories, and decisions. The schema also defines metadata for embedding compatibility and supporting records for graph relationships.
 
 ### 4.4 Typed Graph Relation Tables (`TYPE RELATION`)
 
-```surrealql
-DEFINE TABLE OVERWRITE participates_in TYPE RELATION IN agent OUT room SCHEMAFULL;
-DEFINE FIELD OVERWRITE role          ON participates_in TYPE string DEFAULT 'contributor';
-DEFINE FIELD OVERWRITE joined_at     ON participates_in TYPE datetime DEFAULT time::now();
-DEFINE FIELD OVERWRITE last_read_seq ON participates_in TYPE int DEFAULT 0;
-
-DEFINE TABLE OVERWRITE authored TYPE RELATION IN agent OUT thought|message|memory SCHEMAFULL;
-DEFINE FIELD OVERWRITE created_at    ON authored TYPE datetime DEFAULT time::now();
-
-DEFINE TABLE OVERWRITE replies_to TYPE RELATION IN message OUT message SCHEMAFULL;
-DEFINE FIELD OVERWRITE kind          ON replies_to TYPE string
-    ASSERT $value IN ['direct', 'quote', 'clarification', 'follow_up'] DEFAULT 'direct';
-
--- Epistemic / Argumentation Edges
-DEFINE TABLE OVERWRITE supports TYPE RELATION
-    IN thought|message|memory OUT thought|message|memory SCHEMAFULL;
-DEFINE FIELD OVERWRITE weight        ON supports TYPE float DEFAULT 1.0;
-DEFINE FIELD OVERWRITE rationale     ON supports TYPE option<string>;
-DEFINE FIELD OVERWRITE author        ON supports TYPE option<record<agent>>;
-DEFINE FIELD OVERWRITE created_at    ON supports TYPE datetime DEFAULT time::now();
-
-DEFINE TABLE OVERWRITE contradicts TYPE RELATION
-    IN thought|message|memory OUT thought|message|memory SCHEMAFULL;
-DEFINE FIELD OVERWRITE severity      ON contradicts TYPE float
-    ASSERT $value >= 0.0 AND $value <= 1.0 DEFAULT 0.7;
-DEFINE FIELD OVERWRITE rationale     ON contradicts TYPE option<string>;
-DEFINE FIELD OVERWRITE author        ON contradicts TYPE option<record<agent>>;
-DEFINE FIELD OVERWRITE resolved_by   ON contradicts TYPE option<record<decision|memory>>;
-DEFINE FIELD OVERWRITE created_at    ON contradicts TYPE datetime DEFAULT time::now();
-
-DEFINE TABLE OVERWRITE refines TYPE RELATION
-    IN thought|message|memory OUT thought|message|memory SCHEMAFULL;
-DEFINE FIELD OVERWRITE rationale     ON refines TYPE option<string>;
-DEFINE FIELD OVERWRITE author        ON refines TYPE option<record<agent>>;
-DEFINE FIELD OVERWRITE created_at    ON refines TYPE datetime DEFAULT time::now();
-
-DEFINE TABLE OVERWRITE depends_on TYPE RELATION
-    IN thought|message|memory|decision OUT thought|message|memory|decision SCHEMAFULL;
-DEFINE FIELD OVERWRITE created_at    ON depends_on TYPE datetime DEFAULT time::now();
-
--- Lineage & Lifecycle Edges
-DEFINE TABLE OVERWRITE derived_from TYPE RELATION
-    IN thought|message|memory|decision OUT thought|message|memory SCHEMAFULL;
-DEFINE FIELD OVERWRITE transform     ON derived_from TYPE string
-    ASSERT $value IN ['promotion', 'synthesis', 'reflection', 'consolidation', 'revision'];
-DEFINE FIELD OVERWRITE created_at    ON derived_from TYPE datetime DEFAULT time::now();
-
-DEFINE TABLE OVERWRITE supersedes TYPE RELATION
-    IN memory|decision OUT memory|decision SCHEMAFULL;
-DEFINE FIELD OVERWRITE reason        ON supersedes TYPE option<string>;
-DEFINE FIELD OVERWRITE created_at    ON supersedes TYPE datetime DEFAULT time::now();
-
-DEFINE TABLE OVERWRITE mentions TYPE RELATION
-    IN thought|message|memory OUT entity SCHEMAFULL;
-
-DEFINE TABLE OVERWRITE voted_on TYPE RELATION
-    IN agent OUT decision|message SCHEMAFULL;
-DEFINE FIELD OVERWRITE stance        ON voted_on TYPE string
-    ASSERT $value IN ['support', 'oppose', 'abstain', 'conditional'];
-DEFINE FIELD OVERWRITE weight        ON voted_on TYPE float DEFAULT 1.0;
-DEFINE FIELD OVERWRITE rationale     ON voted_on TYPE option<string>;
-DEFINE FIELD OVERWRITE created_at    ON voted_on TYPE datetime DEFAULT time::now();
-```
+Relation records connect agents to rooms and content, represent replies and votes, and preserve epistemic and lifecycle links such as support, contradiction, derivation, and supersession. Their authoritative definitions also live in [`schema/0001_init.surql`](../schema/0001_init.surql); the typed relation kinds are in [`uriel-core`](../crates/uriel-core/src/types.rs).
 
 ### 4.5 Indexes (B-Tree, Full-Text BM25 & HNSW)
 
-```surrealql
--- Metadata guard enforcing BOTH embed_model and embed_dim compatibility
-DEFINE TABLE OVERWRITE schema_meta SCHEMAFULL;
-DEFINE FIELD OVERWRITE version       ON schema_meta TYPE int;
-DEFINE FIELD OVERWRITE embed_model   ON schema_meta TYPE string;
-DEFINE FIELD OVERWRITE embed_dim     ON schema_meta TYPE int;
-DEFINE FIELD OVERWRITE applied_at    ON schema_meta TYPE datetime DEFAULT time::now();
-
--- Uniqueness & ordering
-DEFINE INDEX OVERWRITE agent_name_uniq       ON agent   FIELDS name UNIQUE;
-DEFINE INDEX OVERWRITE entity_key_uniq       ON entity  FIELDS canonical_key UNIQUE;
-DEFINE INDEX OVERWRITE msg_room_seq_uniq     ON message FIELDS room, seq UNIQUE;
-DEFINE INDEX OVERWRITE checkpoint_pair_uniq  ON checkpoint FIELDS agent, room UNIQUE;
-DEFINE INDEX OVERWRITE part_pair_uniq        ON participates_in FIELDS in, out UNIQUE;
-
--- Temporal & scope filters
-DEFINE INDEX OVERWRITE thought_author_time   ON thought FIELDS author, visibility, created_at;
-DEFINE INDEX OVERWRITE memory_scope_valid    ON memory  FIELDS scope, kind, valid_until;
-DEFINE INDEX OVERWRITE memory_owner_idx      ON memory  FIELDS owner, last_accessed;
-DEFINE INDEX OVERWRITE memory_hash_idx       ON memory  FIELDS scope, owner, content_hash;
-DEFINE INDEX OVERWRITE decision_room_status  ON decision FIELDS room, status;
-
--- Full-text BM25 indexes (SurrealDB 3+/4+ syntax)
-DEFINE INDEX OVERWRITE thought_content_fts   ON thought FIELDS content
-    FULLTEXT ANALYZER memory_analyzer BM25 HIGHLIGHTS;
-DEFINE INDEX OVERWRITE message_content_fts   ON message FIELDS content
-    FULLTEXT ANALYZER memory_analyzer BM25 HIGHLIGHTS;
-DEFINE INDEX OVERWRITE memory_content_fts    ON memory  FIELDS content
-    FULLTEXT ANALYZER memory_analyzer BM25 HIGHLIGHTS;
-
--- HNSW vector indexes (dimension templated at migration time from active EmbeddingProvider)
-DEFINE INDEX OVERWRITE thought_emb_hnsw      ON thought FIELDS embedding
-    HNSW DIMENSION {{EMBED_DIM}} DIST COSINE;
-DEFINE INDEX OVERWRITE message_emb_hnsw      ON message FIELDS embedding
-    HNSW DIMENSION {{EMBED_DIM}} DIST COSINE;
-DEFINE INDEX OVERWRITE memory_emb_hnsw       ON memory  FIELDS embedding
-    HNSW DIMENSION {{EMBED_DIM}} DIST COSINE;
-```
+The schema migration defines the embedding contract metadata, uniqueness and ordering constraints, and indexes required by the active SurrealDB schema. Consult [`schema/0001_init.surql`](../schema/0001_init.surql) for current definitions; migration-time embedding compatibility checks are implemented in [`migrate.rs`](../crates/uriel-surreal/src/migrate.rs).
 
 ---
 
@@ -489,42 +249,7 @@ flowchart LR
 ```
 
 ### 7.2 SurrealQL Hybrid Recall Skeleton
-```surrealql
-LET $vs = (
-    SELECT id, vector::distance::knn() AS distance
-    FROM memory
-    WHERE embedding <|40, 128|> $query_vec
-      AND superseded_by IS NONE
-      AND (valid_until IS NONE OR valid_until > time::now())
-      AND (
-          scope = 'shared'
-          OR (scope = 'private' AND owner = $agent)
-          OR (scope = 'room' AND room IN $rooms)
-      )
-    ORDER BY distance ASC
-    LIMIT 40
-);
-
-LET $ft = (
-    SELECT id, search::score(0) AS bm25
-    FROM memory
-    WHERE content @0@ $query_text
-      AND superseded_by IS NONE
-      AND (valid_until IS NONE OR valid_until > time::now())
-      AND (
-          scope = 'shared'
-          OR (scope = 'private' AND owner = $agent)
-          OR (scope = 'room' AND room IN $rooms)
-      )
-    ORDER BY bm25 DESC
-    LIMIT 40
-);
-
-SELECT id, rrf_score
-FROM search::rrf([$vs, $ft], 60)
-ORDER BY rrf_score DESC
-LIMIT 50;
-```
+Recall combines lexical and vector candidate lists, filters by scope and validity, fuses ranks, and applies cognitive scoring. The maintained SurrealQL queries and scoring flow are implemented in [`uriel-surreal`](../crates/uriel-surreal/src/store.rs) and [`uriel-core`](../crates/uriel-core/src/scoring.rs); use those files as the source of truth rather than copying query text into this design document.
 
 ### 7.3 Composite Cognitive Reranking
 ```text
@@ -651,80 +376,17 @@ Built with the official Rust MCP SDK **`rmcp` (`v3.17`)** (`server`, `macros`, `
 
 ## 11. Rust Workspace & Trait Design
 
-### 11.1 Proposed Workspace Layout (Not Yet Created)
-```text
-study-rattle/
-├── rust-toolchain.toml             # channel = "nightly"
-├── Cargo.toml                      # Workspace manifest (edition = "2024", resolver = "3")
-├── docs/
-│   └── architecture.md             # This specification
-├── schema/
-│   └── 0001_init.surql             # Templated SurrealDB 4.x schema
-├── deploy/
-│   └── docker-compose.yml          # Persistent SurrealDB v4 server (SurrealKV)
-└── crates/
-    ├── uriel-core/                 # Domain structs, errors, traits, scoring, token budgeting
-    ├── uriel-surreal/              # SurrealDB 4.x store, migrations, schema_meta guard, EventBridge
-    ├── uriel-providers/            # fastembed/candle local tiers + Gemini remote + hash fallback
-    ├── uriel-engine/               # ThinkingSession, DiscussionRoom, ContextBuilder, Consolidator
-    ├── uriel-mcp/                  # Priority MCP server (rmcp v3.17, stdio + Streamable HTTP)
-    └── uriel-cli/                  # Roundtable demo, DB inspector, re-embed utility
-```
+### 11.1 Workspace and Implementations
 
-### 11.2 Core Trait Contracts (Design Sketches)
+The current workspace membership is maintained in [`Cargo.toml`](../Cargo.toml). The implemented crate APIs are in [`uriel-core`](../crates/uriel-core/src/lib.rs), [`uriel-engine`](../crates/uriel-engine/src/lib.rs), [`uriel-providers`](../crates/uriel-providers/src/lib.rs), and [`uriel-surreal`](../crates/uriel-surreal/src/lib.rs). The schema and local database service are maintained separately in [`schema/0001_init.surql`](../schema/0001_init.surql) and [`docker-compose.yml`](../deploy/docker-compose.yml).
 
-```rust
-#[async_trait::async_trait]
-pub trait MemoryStore: Send + Sync {
-    async fn register_agent(&self, agent: NewAgent) -> Result<AgentRecord>;
-    async fn create_room(&self, room: NewRoom) -> Result<RoomRecord>;
-    async fn join_room(&self, room: &RoomId, agent: &AgentId, role: ParticipantRole) -> Result<()>;
+MCP server and CLI crates shown in earlier design sketches are proposed extensions, not members of the current workspace.
 
-    async fn record_thought(&self, thought: NewThought) -> Result<ThoughtRecord>;
-    async fn promote_thought(&self, thought: &ThoughtId, room: &RoomId, kind: MessageKind) -> Result<MessageRecord>;
+### 11.2 Core Trait Contracts
 
-    async fn post_message(&self, msg: NewMessage) -> Result<MessageRecord>;
-    async fn add_relation(&self, edge: NewRelation) -> Result<()>;
-    async fn transition_phase(&self, room: &RoomId, expected: RoomPhase, next: RoomPhase) -> Result<RoomRecord>;
+The current `MemoryStore`, `EmbeddingProvider`, `LlmProvider`, `DecisionProvider`, and `EventBus` contracts are defined in [`uriel-core/src/traits.rs`](../crates/uriel-core/src/traits.rs). The SurrealDB adapter implements the storage contract in [`uriel-surreal/src/store.rs`](../crates/uriel-surreal/src/store.rs), and built-in offline providers are in [`uriel-providers/src/fallback.rs`](../crates/uriel-providers/src/fallback.rs).
 
-    async fn propose_decision(&self, decision: NewDecision) -> Result<DecisionRecord>;
-    async fn cast_vote(&self, vote: NewVote) -> Result<()>;
-    async fn resolve_decision(&self, decision: &DecisionId, outcome: DecisionOutcome) -> Result<DecisionRecord>;
-
-    async fn upsert_memory(&self, memory: NewMemory) -> Result<MemoryRecord>;
-    async fn supersede_memory(&self, old: &MemoryId, new: NewMemory, reason: &str) -> Result<MemoryRecord>;
-    async fn recall(&self, req: RecallRequest) -> Result<Vec<RecalledItem>>;
-    async fn expand_graph(&self, seeds: &[NodeRef], hops: u8) -> Result<GraphSubgraph>;
-    async fn list_contradictions(&self, ctx: &AgentContext, nodes: &[NodeRef]) -> Result<Vec<Contradiction>>;
-}
-
-#[async_trait::async_trait]
-pub trait EmbeddingProvider: Send + Sync {
-    fn model_id(&self) -> &str;
-    fn dimension(&self) -> usize;
-    async fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>>;
-}
-
-#[async_trait::async_trait]
-pub trait LlmProvider: Send + Sync {
-    fn model_id(&self) -> &str;
-    async fn complete(&self, req: CompletionRequest) -> Result<CompletionResponse>;
-    async fn extract_memories(&self, transcript: &[MessageRecord]) -> Result<Vec<MemoryCandidate>>;
-}
-
-#[async_trait::async_trait]
-pub trait DecisionProvider: Send + Sync {
-    async fn check_conflict(&self, a: &str, b: &str) -> Result<ConflictAssessment>;
-}
-
-#[async_trait::async_trait]
-pub trait EventBus: Send + Sync {
-    async fn subscribe_room(&self, room: &RoomId) -> Result<EventStream>;
-    async fn publish(&self, event: UrielEvent) -> Result<()>;
-}
-```
-
-*(Note: `DecisionProvider` is separated from `LlmProvider` so Gemini's zero-output-token `gemini-decision-1` can handle high-volume conflict & gating checks independently from `gemini-4-hydrogen` / `gemini-4-carbon` generation.)*
+`DecisionProvider` is separate from `LlmProvider` so applications can choose a dedicated conflict-classification implementation independently of generation.
 
 ---
 
@@ -736,29 +398,7 @@ pub trait EventBus: Send + Sync {
 | **Persistent Embedded** | `surrealkv://./data/uriel.db` | `kv-surrealkv` | Single-process CLI or single `uriel-mcp` Streamable HTTP server |
 | **Persistent Server (Docker)** | `ws://127.0.0.1:8000` | `protocol-ws` | Multiple stdio MCP servers / multi-process agents sharing one DB + `LIVE SELECT` |
 
-### Planned `deploy/docker-compose.yml`
-```yaml
-services:
-  surrealdb:
-    image: surrealdb/surrealdb:latest
-    container_name: uriel-surrealdb
-    restart: unless-stopped
-    ports:
-      - "8000:8000"
-    volumes:
-      - uriel-surreal-data:/data
-    environment:
-      - SURREAL_USER=root
-      - SURREAL_PASS=secret # override via .env outside local dev
-    command:
-      - start
-      - --bind
-      - 0.0.0.0:8000
-      - surrealkv:/data/uriel.db
-
-volumes:
-  uriel-surreal-data:
-```
+The current local development service is defined in [`deploy/docker-compose.yml`](../deploy/docker-compose.yml). Its credentials are development defaults; configure secrets and network access appropriately before exposing a deployment.
 
 ---
 
