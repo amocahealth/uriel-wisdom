@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title description">
+  <title id="title">Uriel project logo</title>
+  <desc id="description">A geometric U-shaped network connected around a central knowledge point.</desc>
+  <defs>
+    <linearGradient id="tile" x1="70" y1="40" x2="440" y2="475" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#171D3A"/>
+      <stop offset="1" stop-color="#0A1024"/>
+    </linearGradient>
+    <linearGradient id="network" x1="105" y1="118" x2="408" y2="393" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7DD3FC"/>
+      <stop offset="0.5" stop-color="#A78BFA"/>
+      <stop offset="1" stop-color="#F0ABFC"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="10" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#tile)" stroke="#293255" stroke-width="3"/>
+  <circle cx="256" cy="256" r="178" fill="none" stroke="#252D50" stroke-width="2"/>
+
+  <g fill="none" stroke="url(#network)" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" opacity="0.96">
+    <path d="M142 154V306C142 381 194 420 256 420C318 420 370 381 370 306V154"/>
+  </g>
+
+  <g stroke="url(#network)" stroke-width="5" opacity="0.72">
+    <path d="M142 154L256 256L370 154"/>
+    <path d="M142 306L256 256L370 306"/>
+  </g>
+
+  <g filter="url(#glow)">
+    <circle cx="142" cy="154" r="20" fill="#7DD3FC"/>
+    <circle cx="370" cy="154" r="20" fill="#A78BFA"/>
+    <circle cx="142" cy="306" r="14" fill="#A78BFA"/>
+    <circle cx="370" cy="306" r="14" fill="#F0ABFC"/>
+    <circle cx="256" cy="256" r="28" fill="#F8FAFC" stroke="#A78BFA" stroke-width="8"/>
+  </g>
+  <circle cx="256" cy="256" r="8" fill="#171D3A"/>
+</svg>

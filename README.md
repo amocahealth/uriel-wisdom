@@ -2,13 +2,23 @@
 
 **Multi-agent thinking, deliberation, and shared memory for Rust**
 
+<p align="center">
+  <picture>
+    <img src="./assets/uriel-banner.svg" alt="Uriel - Multi-agent thinking, deliberation, and shared memory" width="100%">
+  </picture>
+</p>
+
 Uriel is a Rust framework for building AI agents that can reason privately, participate in structured discussions, evaluate consensus, and retrieve durable knowledge from a shared graph-backed memory store.
 
 It combines a typed domain model, pluggable provider interfaces, structured room orchestration, and a SurrealDB 4.x adapter in a modular workspace.
 
+**Status:** early-stage and actively evolving. Uriel is a library workspace, not a turnkey agent platform or hosted service.
+
+[Features](#why-uriel) · [Use cases](#use-cases) · [Architecture](#architecture) · [Quick start](#quick-start) · [Alternatives](#related-projects-and-alternatives) · [Build and test](#build-and-test)
+
 ## Why Uriel
 
-Agent frameworks often optimize a single model's response. Uriel separates the pieces needed for a multi-agent deliberation system:
+Uriel focuses on the shared state and decision process around agent work, rather than prescribing a specific agent runtime or model:
 
 - **Private scratchpads** keep hypotheses and drafts separate from public discussion.
 - **Shared rooms** manage turns, phases, evidence, rebuttals, and decisions.
@@ -17,6 +27,32 @@ Agent frameworks often optimize a single model's response. Uriel separates the p
 - **Consensus policies** cover majority, unanimous, quorum, and moderator decisions.
 - **Commit-ordered events** notify subscribers after state changes have been persisted.
 - **Provider boundaries** allow local, deterministic, or remote implementations for embeddings and generation.
+
+## Use cases
+
+Uriel is useful when an application needs multiple agents to contribute to a durable, inspectable process—not just return independent answers.
+
+### Collaborative code review
+
+Have specialized reviewers record private findings, promote selected findings into a shared review room, link evidence to proposed changes, and vote on decisions. The room history and typed relations make it possible to preserve the reasoning behind an outcome.
+
+### Research and evidence synthesis
+
+Let researcher agents gather observations independently, then share evidence, challenge contradictions, and synthesize a conclusion. Store cited source references with memories or messages in the consuming application, and use room history to inspect how the conclusion was reached.
+
+### Persistent team or project knowledge
+
+Use the `MemoryStore` abstraction to retain semantic, procedural, episodic, and decision memories across agent sessions. Retrieve relevant memories with hybrid recall and graph expansion rather than relying only on a transcript replay.
+
+### Human-in-the-loop decision workflows
+
+Represent a proposal as a room decision, collect weighted support or opposition, and resolve it using a configured consensus policy. A host application can subscribe to events and provide the UI, authorization, notifications, and human approval steps.
+
+### Offline-first prototypes and test fixtures
+
+Start with `mem://` and the deterministic embedder to test the deliberation flow without API credentials or embedding model downloads. Move to local FastEmbed or a persistent/remote SurrealDB deployment as the application needs change.
+
+These are application patterns enabled by the library, not prebuilt products. Uriel does not currently ship agent personas, a web interface, task scheduler, MCP server, or hosted control plane.
 
 ## Project status
 
@@ -71,6 +107,20 @@ flowchart LR
 
 See [Architecture](./docs/architecture.md) for the full data model, memory taxonomy, retrieval design, and implementation roadmap.
 
+## Quick start
+
+Add the crates you need as path dependencies while developing within this repository:
+
+```toml
+[dependencies]
+uriel-core = { path = "crates/uriel-core" }
+uriel-engine = { path = "crates/uriel-engine" }
+uriel-providers = { path = "crates/uriel-providers" }
+uriel-surreal = { path = "crates/uriel-surreal" }
+```
+
+For the first run, start with the in-memory database and built-in deterministic embedder. This is the lowest-friction setup for tests and local experiments; it does not persist data between processes.
+
 ## Key capabilities
 
 ### Private thinking
@@ -106,7 +156,7 @@ See [Architecture](./docs/architecture.md) for the full data model, memory taxon
 | `Quorum` | Accepts when weighted approval reaches the configured confidence threshold |
 | `Moderator` | Waits for and follows the moderator stance |
 
-Each policy also defines a quorum and maximum round count.
+The policy model also carries quorum, minimum-confidence, and maximum-round settings.
 
 ### Memory and retrieval
 
@@ -232,6 +282,7 @@ surrealkv://./data/uriel.db
 ```
 
 The connection path, embedding model ID, and embedding dimension are validated against the active schema metadata.
+The Compose credentials are development defaults only; set strong credentials and restrict network access before using a server outside a trusted local environment.
 
 ## Deliberation example
 
@@ -294,6 +345,29 @@ room.advance_phase(RoomPhase::Open, RoomPhase::Divergent)
 
 This example can be embedded in an async binary or test. A complete private-think, promote, debate, vote, and resolve lifecycle is available in [`crates/uriel-engine/tests/deliberation.rs`](./crates/uriel-engine/tests/deliberation.rs).
 
+## Related projects and alternatives
+
+Uriel sits between multi-agent orchestration frameworks and agent-memory systems. The projects below are useful alternatives or complements, but they have different goals; this is a scope comparison, not a performance benchmark or feature-by-feature evaluation.
+
+| Project | Common focus | How it differs from Uriel |
+|---|---|---|
+| [LangGraph](https://langchain-ai.github.io/langgraph/) | Stateful, graph-structured agent workflows | A broader workflow/runtime approach. Uriel focuses on the shared deliberation, typed memory, and consensus domain; it is not a general workflow engine. |
+| [Microsoft AutoGen](https://github.com/microsoft/autogen) | Building applications with conversable agents and multi-agent patterns | A broader agent-app framework. Uriel provides Rust-first persistence and structured room/decision primitives rather than a complete conversation runtime. |
+| [CrewAI](https://www.crewai.com/) | Role-oriented agent teams and task orchestration | Emphasizes crews and task execution. Uriel emphasizes durable discussion state, linked evidence, and decision outcomes; an application supplies the task runner. |
+| [Letta](https://www.letta.com/) | Stateful agents with persistent memory | Centers on persistent agent state and memory. Uriel centers on shared, multi-agent rooms and explicit consensus alongside memory. |
+| [Mem0](https://mem0.ai/) | A memory layer for AI applications | Focuses on adding memory to applications. Uriel combines a memory-store contract with a structured deliberation model, but requires you to operate and integrate its Rust components. |
+
+### When to choose Uriel
+
+Uriel may be a good fit when you:
+
+- are building in Rust and want typed, async interfaces for storage and providers;
+- need discussion state shared across agents, not only per-agent memory;
+- want decisions, votes, evidence links, and memory in one domain model;
+- prefer to own your orchestration and choose local or self-hosted infrastructure.
+
+Consider another framework—or use Uriel alongside one—when you need a ready-to-run agent runtime, extensive prebuilt integrations, managed hosting, a visual workflow editor, or turnkey memory APIs. Uriel can provide shared memory and deliberation primitives beneath a separate orchestration layer.
+
 ## Design principles
 
 - typed, serializable domain records;
@@ -309,6 +383,9 @@ This example can be embedded in an async binary or test. A complete private-thin
 
 ```text
 .
+├── assets/
+│   ├── uriel-logo.svg
+│   └── uriel-banner.svg
 ├── crates/
 │   ├── uriel-core/
 │   ├── uriel-engine/
@@ -323,6 +400,19 @@ This example can be embedded in an async binary or test. A complete private-thin
 ├── Cargo.toml
 └── rust-toolchain.toml
 ```
+
+## Brand assets
+
+<p align="center">
+  <img src="./assets/uriel-logo.svg" alt="Uriel logo mark" width="180">
+</p>
+
+| Asset | Use |
+|---|---|
+| [`uriel-logo.svg`](./assets/uriel-logo.svg) | App icons, package avatars, social profiles, and compact documentation headers |
+| [`uriel-banner.svg`](./assets/uriel-banner.svg) | Repository headers, presentations, and project announcements |
+
+The SVG artwork is resolution independent and uses no external fonts or image files.
 
 ## Contributing
 
