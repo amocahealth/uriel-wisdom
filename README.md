@@ -86,6 +86,28 @@ The strategy is to win on a focused set of dimensions rather than replicate ever
 | **Trust and operations** | Add explicit authorization boundaries, migration safety, observability, and deployment guidance | Durable shared state needs production-grade controls before it is safe to depend on |
 | **Low-friction adoption** | Keep a zero-credential offline path, publish focused examples, and make the common lifecycle easy to test | A specialized data layer only helps if developers can evaluate it quickly |
 
+### Capability map and implementation priorities
+
+This is a product-scope comparison, not a feature-parity claim or performance benchmark. Platform descriptions were checked against their linked official documentation on 2026-12-29. Uriel's status below reflects this repository's current APIs.
+
+| Platform | Documented capability focus | Uriel has today | Highest-value gap for Uriel |
+|---|---|---|---|
+| [LangGraph](https://docs.langchain.com/oss/python/langgraph/overview) | Stateful graph orchestration, durable execution, streaming, persistence, and human-in-the-loop control | A typed node/router graph with conditional routing, fan-out, step limits, serialized checkpoints, and an in-memory checkpoint store ([graph API](./crates/uriel-engine/src/graph/)) | Durable checkpoint storage, explicit human pause/continue, and graph execution events |
+| [Microsoft AutoGen](https://github.com/microsoft/autogen) | Conversable multi-agent applications and agent/human collaboration | Shared rooms, participant roles, private thinking, evidence-linked messages, and consensus decisions ([discussion API](./crates/uriel-engine/src/discussion.rs)) | Integration boundaries for external agent runners and task handoffs, not a second model/tool runtime. **AutoGen was archived on 2026-11-20; Microsoft points new users to [Microsoft Agent Framework](https://github.com/microsoft/agent-framework).** |
+| [CrewAI](https://docs.crewai.com/en/concepts/agents) | Role-oriented agents, tools, tasks, delegation, crews, and event-driven flows | Room participant roles, graph workflows, and shared decisions | A runtime-neutral task/handoff recipe that composes existing agents with Uriel rooms without owning agent execution |
+| [Letta](https://docs.letta.com/configuration/memory) | Stateful agents with inspectable, evolving memory and background memory maintenance | Private thoughts, episodic rooms, typed long-term memories, scoped recall, supersession, and contradiction links ([core memory API](./crates/uriel-core/src/traits.rs)) | Reviewable memory consolidation and a context builder that preserve source lineage and dissent |
+| [Mem0](https://docs.mem0.ai/open-source/overview) | Persistent memory operations, configurable components, filters/reranking, and self-hosted or managed integration | Async `MemoryStore`, lexical/vector hybrid recall, configurable embedding providers, and a SurrealDB adapter | A small integration surface and measured examples; REST, multimodal, and hosted-service parity are not goals for core |
+
+Build toward these use cases in this order:
+
+1. **Make the existing path tangible:** ship a runnable, credential-free example that combines graph execution, shared deliberation, and memory recall. Measure checkout-to-success and keep the example in CI.
+2. **Harden stateful workflows:** add a durable `CheckpointStore` adapter, explicit human interrupt/continue semantics, and observable graph step events. Test interrupted runs, restarts, and failure paths before advertising long-running workflow support.
+3. **Connect existing agent runtimes:** provide least-privilege protocol/tool adapters and small integration examples for graph runtimes and team frameworks. Keep model invocation, credentials, tool execution, and scheduling in the host application.
+4. **Complete memory continuity:** implement budgeted context assembly and reviewable consolidation with provenance, validity, supersession, and contradiction handling. Preserve append-and-link history rather than silently deleting disputed knowledge.
+5. **Raise the operational bar:** add authorization-boundary tests, tracing, retry/limit guidance, and recovery procedures before broadening storage or provider choices.
+
+Each milestone should be independently useful and validated by tests or a reproducible example. Do not copy a competitor feature into core unless it serves a Rust-first shared-memory or deliberation use case and has a measurable acceptance criterion.
+
 ### Phased roadmap
 
 This is a proposed order of work, not a release commitment. Dates and exact scope should follow user feedback and evaluation results.
@@ -93,8 +115,8 @@ This is a proposed order of work, not a release commitment. Dates and exact scop
 | Phase | Status | Planned capabilities | Completion evidence |
 |---|---|---|---|
 | **Foundation** | **Implemented baseline** | Rust workspace; typed core and async traits; private thinking and room lifecycle; consensus evaluation; state graphs; SurrealDB adapter and schema guard; deterministic provider; optional FastEmbed; embedded integration tests | Workspace tests cover graph execution, core scoring, schema compatibility, deliberation, recall, and room isolation |
-| **Workflow MVP** | **Next** | Budgeted context builder; explicit memory consolidation and supersession workflow; graph-driven room workflows; runnable roundtable CLI/demo; durable graph checkpoint adapters | A new developer can compile and resume an offline graph; a bounded room can run from private thinking through resolved decision |
-| **External integration** | **Next** | MCP server with least-privilege tools/resources; usable event subscription examples; provider retries and configuration | MCP clients inspect and contribute only within configured identity/scope; failures are observable and retryable |
+| **Workflow MVP** | **Next** | Runnable credential-free roundtable example; durable graph checkpoint adapter; explicit human interrupt/continue; budgeted context builder; reviewable memory consolidation | A new developer can run an offline graph, interrupt and resume it, and trace a room decision back to its source evidence |
+| **External integration** | **Next** | MCP server with least-privilege tools/resources; graph step/event examples; provider retries and configuration; integration recipes for external agent runtimes | Integrations use trusted caller identity and configured scope; failures are observable and retryable; examples build without proprietary model credentials |
 | **Measured memory** | **After integration MVP** | Versioned retrieval evaluation set; hybrid-recall tuning; provenance and freshness policies; explainable recall results; deduplication and conflict review; configurable consolidation policies | CI reports retrieval and context-quality metrics against a fixed baseline; changes are judged on relevance, source traceability, and token cost |
 | **Production readiness** | **Parallel hardening track** | Strong identity and access-control model; tenant/room isolation tests; safe schema and embedding migrations; durable event delivery option; tracing, health checks, backup/recovery guidance, and operational limits | Security tests exercise cross-scope access; migration/recovery procedures are tested; operators can diagnose failed storage, provider, and event paths |
 | **Developer ecosystem** | **Following validation** | Stable public API and crate docs; examples for existing orchestration frameworks; provider configuration and retries; optional CLI inspection and maintenance tools; compatibility and upgrade guides | Documented integrations build in CI; semver and migration policies are published; examples do not require proprietary model credentials |
@@ -346,11 +368,11 @@ Uriel sits between multi-agent orchestration frameworks and agent-memory systems
 
 | Project | Common focus | How it differs from Uriel |
 |---|---|---|
-| [LangGraph](https://langchain-ai.github.io/langgraph/) | Stateful, graph-structured agent workflows | A broader workflow/runtime approach. Uriel focuses on the shared deliberation, typed memory, and consensus domain; it is not a general workflow engine. |
-| [Microsoft AutoGen](https://github.com/microsoft/autogen) | Building applications with conversable agents and multi-agent patterns | A broader agent-app framework. Uriel provides Rust-first persistence and structured room/decision primitives rather than a complete conversation runtime. |
-| [CrewAI](https://www.crewai.com/) | Role-oriented agent teams and task orchestration | Emphasizes crews and task execution. Uriel emphasizes durable discussion state, linked evidence, and decision outcomes; an application supplies the task runner. |
-| [Letta](https://www.letta.com/) | Stateful agents with persistent memory | Centers on persistent agent state and memory. Uriel centers on shared, multi-agent rooms and explicit consensus alongside memory. |
-| [Mem0](https://mem0.ai/) | A memory layer for AI applications | Focuses on adding memory to applications. Uriel combines a memory-store contract with a structured deliberation model, but requires you to operate and integrate its Rust components. |
+| [LangGraph](https://docs.langchain.com/oss/python/langgraph/overview) | Stateful graph orchestration, persistence, streaming, and human-in-the-loop control | Uriel has a smaller Rust state-graph runtime plus shared memory and deliberation; it does not yet offer durable graph checkpoints, streaming, or explicit human interrupts. |
+| [Microsoft AutoGen](https://github.com/microsoft/autogen) | Conversable multi-agent applications; repository archived on 2026-11-20 | Historical comparison only: Microsoft directs new users to [Microsoft Agent Framework](https://github.com/microsoft/agent-framework). Uriel offers shared rooms and decisions, not an agent conversation runtime. |
+| [CrewAI](https://docs.crewai.com/en/concepts/agents) | Role-oriented agents, tasks, delegation, crews, and event-driven flows | Uriel models room roles and decisions; an application still owns agent loops, task scheduling, and tools. |
+| [Letta](https://docs.letta.com/configuration/memory) | Stateful agents with inspectable and evolving memory | Uriel offers scoped memory and explicit provenance/contradiction links, not a complete agent harness or background memory-maintenance service. |
+| [Mem0](https://docs.mem0.ai/open-source/overview) | Persistent memory APIs with configurable retrieval and self-hosted or managed deployment | Uriel offers an async Rust store contract and hybrid recall, not a turnkey REST service, multimodal API, or hosted platform. |
 
 ### When to choose Uriel
 
