@@ -125,7 +125,9 @@ impl ContextBudget {
         let mut alloc = [0usize; 5];
         let mut remaining = self.max_tokens;
         for i in 0..5 {
-            let target = self.max_tokens * pcts[i] / pct_sum;
+            let budget_quotient = self.max_tokens / pct_sum;
+            let budget_remainder = self.max_tokens % pct_sum;
+            let target = budget_quotient * pcts[i] + budget_remainder * pcts[i] / pct_sum;
             let take = target.min(demands[i]).min(remaining);
             alloc[i] = take;
             remaining -= take;
@@ -231,5 +233,30 @@ mod tests {
         assert_eq!(alloc.conflicts, 0);
         assert_eq!(alloc.scratchpad, 50);
         assert_eq!(alloc.total(), 1000);
+    }
+
+    #[test]
+    fn context_budget_handles_large_budgets_without_overflowing_shares() {
+        let budget = ContextBudget {
+            max_tokens: usize::MAX,
+            room_window_pct: u8::MAX,
+            decisions_pct: u8::MAX,
+            memories_pct: 0,
+            conflicts_pct: 0,
+            scratchpad_pct: 0,
+        };
+        let demand = SlotDemand {
+            room_window: usize::MAX,
+            decisions: usize::MAX,
+            memories: 0,
+            conflicts: 0,
+            scratchpad: 0,
+        };
+
+        let alloc = budget.allocate(&demand);
+
+        assert_eq!(alloc.total(), usize::MAX);
+        assert!(alloc.room_window >= usize::MAX / 3);
+        assert!(alloc.decisions >= usize::MAX / 3);
     }
 }
