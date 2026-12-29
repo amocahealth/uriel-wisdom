@@ -8,8 +8,11 @@
 //! Feature-gated:
 //! - `local-fastembed`: [`FastEmbedProvider`] defaulting to `mixedbread-ai/mxbai-embed-large-v1`
 //!   (1024-dim ONNX CPU, 6 intra-op threads tuned for Ryzen 5 7530U AVX2).
+//! - `hosted-apis`: [`AnthropicProvider`], [`GeminiProvider`], and [`VertexAiProvider`].
 
 pub mod fallback;
+#[cfg(feature = "hosted-apis")]
+pub mod hosted;
 
 #[cfg(feature = "local-fastembed")]
 pub mod local_fastembed;
@@ -20,3 +23,6 @@ pub use fallback::{
 
 #[cfg(feature = "local-fastembed")]
 pub use local_fastembed::{DEFAULT_INTRA_THREADS, FastEmbedProvider};
+
+#[cfg(feature = "hosted-apis")]
+pub use hosted::{AnthropicProvider, GeminiProvider, VertexAiProvider};

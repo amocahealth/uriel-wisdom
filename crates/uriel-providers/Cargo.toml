@@ -4,17 +4,22 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "Embedding, reasoning, and decision providers for Uriel (local fastembed, deterministic fallback, and Gemini in M3)"
+description = "Offline and hosted embedding, LLM, and decision providers for Uriel"
 
 [features]
 default = []
 local-fastembed = ["dep:fastembed", "dep:tokio"]
+hosted-apis = ["dep:google-cloud-auth", "dep:http", "dep:reqwest"]
 
 [dependencies]
 uriel-core.workspace = true
 async-trait.workspace = true
 blake3.workspace = true
 fastembed = { workspace = true, optional = true }
+google-cloud-auth = { workspace = true, optional = true }
+http = { workspace = true, optional = true }
+reqwest = { workspace = true, optional = true }
+serde_json.workspace = true
 tokio = { workspace = true, optional = true }
 
 [dev-dependencies]

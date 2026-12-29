@@ -68,7 +68,7 @@ These are application patterns enabled by the library, not prebuilt products. Ur
 
 Uriel is an in-progress Rust workspace. The core domain types and traits, orchestration engine, provider fallbacks, SurrealDB adapter, migration, recall, and end-to-end deliberation test are implemented.
 
-The MCP server and general-purpose hosted provider integrations described in the architecture document are planned. The `uriel` CLI includes a narrow adapter that invokes an already installed and authenticated GitHub Copilot CLI.
+The MCP server and general-purpose agent runtime remain planned. `uriel-providers` now includes feature-gated Anthropic Claude, Gemini API, and Google Cloud Vertex AI text providers; the CLI also supports Copilot, Claude Code, Gemini CLI, and Codex CLI backends.
 
 ## Product direction and feature roadmap
 
@@ -190,7 +190,7 @@ flowchart LR
 |---|---|
 | [`uriel-core`](./crates/uriel-core) | Domain types, entity IDs, traits, hybrid scoring, cognitive reranking, and context budgeting |
 | [`uriel-engine`](./crates/uriel-engine) | Private thinking, bounded conversations, role-based crew task handoffs, discussion rooms, room phases, voting, and consensus |
-| [`uriel-providers`](./crates/uriel-providers) | Deterministic embeddings, offline reasoning, conflict heuristics, and optional local FastEmbed |
+| [`uriel-providers`](./crates/uriel-providers) | Deterministic embeddings, offline reasoning, conflict heuristics, optional local FastEmbed, and feature-gated Claude/Gemini/Vertex AI APIs |
 | [`uriel-surreal`](./crates/uriel-surreal) | SurrealDB 4.x storage, migrations, event transport, and hybrid recall |
 | [`uriel-cli`](./crates/uriel-cli) | `uriel reason` for bounded quick or deliberate reasoning through GitHub Copilot CLI |
 
@@ -210,17 +210,20 @@ For the first run, use the in-memory database and deterministic embedder in the 
 
 ### Uriel CLI
 
-The CLI uses the installed [GitHub Copilot CLI](https://docs.github.com/en/copilot/github-copilot-in-the-cli), so install it and authenticate first with `copilot login`. Then run:
+The default CLI backend is [GitHub Copilot CLI](https://docs.github.com/en/copilot/github-copilot-in-the-cli). Other options include direct Anthropic/Gemini/Vertex AI APIs and read-only Claude Code, Gemini CLI, or Codex CLI adapters. Select one explicitly:
 
 ```bash
-# One Copilot request; lowest-cost path
+# One request with the default Copilot CLI
 cargo run -p uriel-cli -- reason --depth quick "Summarize the main risks in this design"
 
-# Analyst, skeptic, then synthesis; print all three responses
-cargo run -p uriel-cli -- reason --show-reviews "Review this change for correctness"
+# Direct Claude Messages API; requires ANTHROPIC_API_KEY and an explicit model
+cargo run -p uriel-cli -- reason --provider claude-api --model "$CLAUDE_MODEL" "Review this change"
+
+# Google Cloud Gemini API; requires GOOGLE_CLOUD_PROJECT, ADC, and a model
+cargo run -p uriel-cli -- reason --provider vertex-ai --model "$VERTEX_MODEL" "Review this change"
 ```
 
-By default, deliberate mode makes three Copilot requests; `--depth quick` makes one. The CLI enables only Copilot's `view`, `grep`, and `glob` tools, not shell or file-writing tools. Prompts and any repository content those tools read are sent to Copilot. Uriel's local room is in-memory, but Copilot CLI retention follows GitHub's account and CLI policies. Do not send sensitive content unless that handling is acceptable. The output-token target is soft, and model availability or request quotas—including on Copilot Free—are controlled by GitHub. See the [CLI guide](./docs/cli.md) for all options and boundaries.
+By default, deliberate mode makes three sequential provider requests; `--depth quick` makes one. Direct hosted API calls transmit prompts to the selected provider. CLI backends have provider-specific authentication and may read local repository context under their documented read-only modes. Uriel's room is in-memory, but provider/CLI retention and quotas follow each service's policies. See the [CLI guide](./docs/cli.md) for authentication and data-handling details.
 
 ## Key capabilities
 
@@ -293,6 +296,9 @@ The SurrealDB adapter includes:
 | `RuleBasedReasoner` | Always available | Extractive memory candidates and offline completion fallback |
 | `HeuristicDecisionProvider` | Always available | Lexical overlap and negation heuristic for conflict checks |
 | `FastEmbedProvider` | `local-fastembed` feature | Local ONNX embeddings using FastEmbed |
+| `AnthropicProvider` | `hosted-apis` feature | Claude Messages API using `ANTHROPIC_API_KEY` |
+| `GeminiProvider` | `hosted-apis` feature | Gemini Developer API using `GEMINI_API_KEY` |
+| `VertexAiProvider` | `hosted-apis` feature | Google Cloud Gemini/Vertex AI using ADC, `GOOGLE_CLOUD_PROJECT`, and optional `GOOGLE_CLOUD_LOCATION` |
 
 The deterministic provider uses 1024 dimensions by default and requires no downloads or API keys.
 
@@ -319,6 +325,12 @@ cargo test -p uriel-engine --test graph
 # Run SurrealDB embedded integration tests
 cargo test -p uriel-surreal --test mem_integration
 
+# Test hosted API provider request/response handling
+cargo test -p uriel-providers --features hosted-apis
+
+# Test CLI provider selection and command profiles
+cargo test -p uriel-cli
+
 # Check formatting
 cargo fmt --all -- --check
 
@@ -331,6 +343,9 @@ The workspace also supports optional package features:
 ```bash
 # Build local FastEmbed support
 cargo build -p uriel-providers --features local-fastembed
+
+# Build hosted model API support
+cargo build -p uriel-providers --features hosted-apis
 
 # Build SurrealKV support
 cargo build -p uriel-surreal --features kv-surrealkv

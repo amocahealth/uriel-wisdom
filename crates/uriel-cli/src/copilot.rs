@@ -50,6 +50,7 @@ impl LlmProvider for CopilotCliProvider {
     }
 
     async fn complete(&self, request: CompletionRequest) -> Result<CompletionResponse> {
+        validate_request(&request)?;
         let mut command = Command::new(&self.executable);
         command
             .arg("--silent")
@@ -119,6 +120,19 @@ impl LlmProvider for CopilotCliProvider {
     }
 }
 
+fn validate_request(request: &CompletionRequest) -> Result<()> {
+    if request.prompt.trim().is_empty() {
+        return Err(UrielError::Validation("prompt cannot be empty".into()));
+    }
+    if request.json_schema.is_some() || request.temperature.is_some() {
+        return Err(UrielError::Validation(
+            "Copilot CLI does not support structured output or temperature through this adapter"
+                .into(),
+        ));
+    }
+    Ok(())
+}
+
 fn response_text(stdout: &[u8]) -> Result<String> {
     let text = String::from_utf8_lossy(stdout).trim().to_owned();
     if text.is_empty() {
@@ -153,5 +167,17 @@ mod tests {
     fn empty_copilot_output_is_a_provider_error() {
         assert!(response_text(b" \n").is_err());
         assert_eq!(response_text(b" answer \n").unwrap(), "answer");
+    }
+
+    #[test]
+    fn copilot_rejects_unsupported_completion_options() {
+        let request = CompletionRequest {
+            system: None,
+            prompt: "Answer".into(),
+            json_schema: Some(serde_json::json!({"type": "object"})),
+            max_output_tokens: None,
+            temperature: None,
+        };
+        assert!(validate_request(&request).is_err());
     }
 }

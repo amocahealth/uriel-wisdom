@@ -16,6 +16,6 @@ clap.workspace = true
 serde_json.workspace = true
 uriel-core.workspace = true
 uriel-engine.workspace = true
-uriel-providers.workspace = true
+uriel-providers = { workspace = true, features = ["hosted-apis"] }
 uriel-surreal.workspace = true
 tokio.workspace = true

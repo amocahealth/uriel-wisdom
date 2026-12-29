@@ -1,3 +1,4 @@
+mod agent_cli;
 mod copilot;
 
 use std::io::{self, Read};
@@ -6,22 +7,23 @@ use std::time::Duration;
 
 use clap::{Parser, ValueEnum};
 use uriel_core::{
-    ConsensusPolicy, EmbeddingProvider, MemoryStore, NewAgent, NewRoom, ParticipantRole, Result,
-    TurnPolicy, Visibility,
+    ConsensusPolicy, EmbeddingProvider, LlmProvider, MemoryStore, NewAgent, NewRoom,
+    ParticipantRole, Result, TurnPolicy, Visibility,
 };
 use uriel_engine::{
     ConversationConfig, ConversationalAgent, ConversationalSession, DiscussionRoom,
 };
-use uriel_providers::DeterministicEmbedder;
+use uriel_providers::{AnthropicProvider, DeterministicEmbedder, GeminiProvider, VertexAiProvider};
 use uriel_surreal::{BroadcastEventBus, ConnectConfig, SurrealStore};
 
+use crate::agent_cli::{AgentCliBackend, AgentCliProvider};
 use crate::copilot::CopilotCliProvider;
 
 #[derive(Debug, Parser)]
 #[command(
     name = "uriel",
     version,
-    about = "Run bounded, evidence-aware deliberation using the GitHub Copilot CLI"
+    about = "Run bounded, evidence-aware deliberation with local or hosted providers"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -30,17 +32,20 @@ struct Cli {
 
 #[derive(Debug, clap::Subcommand)]
 enum Command {
-    /// Send a question to Copilot for one response or a three-pass review and synthesis.
+    /// Send a question to the selected provider for one response or three deliberation passes.
     Reason {
         /// Question or task. If omitted, read it from standard input.
         prompt: Option<String>,
         /// Use one call (`quick`) or analyst, critic, and synthesis passes (`deliberate`).
         #[arg(long, value_enum, default_value_t = Depth::Deliberate)]
         depth: Depth,
-        /// Copilot model identifier. Omit to use the CLI's configured default.
+        /// Select the API or local CLI backend. API providers require a model ID.
+        #[arg(long, value_enum, default_value_t = ProviderChoice::CopilotCli)]
+        provider: ProviderChoice,
+        /// Model ID for an API provider or provider CLI; some CLIs use their configured default.
         #[arg(long)]
         model: Option<String>,
-        /// Maximum time allowed for each Copilot CLI call.
+        /// Maximum time allowed for each provider request.
         #[arg(long, default_value_t = 300, value_parser = clap::value_parser!(u64).range(1..))]
         timeout_seconds: u64,
         /// Print the analyst and critic messages before the final synthesis.
@@ -55,6 +60,24 @@ enum Depth {
     Deliberate,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum ProviderChoice {
+    #[value(name = "copilot-cli")]
+    CopilotCli,
+    #[value(name = "claude-api")]
+    ClaudeApi,
+    #[value(name = "claude-code")]
+    ClaudeCode,
+    #[value(name = "gemini-api")]
+    GeminiApi,
+    #[value(name = "gemini-cli")]
+    GeminiCli,
+    #[value(name = "vertex-ai")]
+    VertexAi,
+    #[value(name = "codex-cli")]
+    CodexCli,
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -62,6 +85,7 @@ async fn main() -> Result<()> {
         Command::Reason {
             prompt,
             depth,
+            provider,
             model,
             timeout_seconds,
             show_reviews,
@@ -70,6 +94,7 @@ async fn main() -> Result<()> {
             run_reasoning(
                 &prompt,
                 depth,
+                provider,
                 model,
                 Duration::from_secs(timeout_seconds),
                 show_reviews,
@@ -101,10 +126,12 @@ fn read_prompt(prompt: Option<String>) -> Result<String> {
 async fn run_reasoning(
     prompt: &str,
     depth: Depth,
+    provider_choice: ProviderChoice,
     model: Option<String>,
     timeout: Duration,
     show_reviews: bool,
 ) -> Result<()> {
+    let provider = create_provider(provider_choice, model, timeout)?;
     let embedder = Arc::new(DeterministicEmbedder::default());
     let store = Arc::new(
         SurrealStore::connect(ConnectConfig::memory(
@@ -116,7 +143,6 @@ async fn run_reasoning(
     let event_bus = Arc::new(BroadcastEventBus::default());
     let human = register_agent(&store, "you", "human").await?;
 
-    let provider = Arc::new(CopilotCliProvider::new(model, timeout));
     let agent_specs = match depth {
         Depth::Quick => vec![(
             "Responder",
@@ -212,6 +238,54 @@ async fn run_reasoning(
     Ok(())
 }
 
+fn create_provider(
+    choice: ProviderChoice,
+    model: Option<String>,
+    timeout: Duration,
+) -> Result<Arc<dyn LlmProvider>> {
+    let provider: Arc<dyn LlmProvider> = match choice {
+        ProviderChoice::CopilotCli => Arc::new(CopilotCliProvider::new(model, timeout)),
+        ProviderChoice::ClaudeApi => Arc::new(AnthropicProvider::from_env(
+            required_model(model, "Claude API")?,
+            timeout,
+        )?),
+        ProviderChoice::ClaudeCode => Arc::new(AgentCliProvider::new(
+            AgentCliBackend::ClaudeCode,
+            model,
+            timeout,
+        )?),
+        ProviderChoice::GeminiApi => Arc::new(GeminiProvider::from_env(
+            required_model(model, "Gemini API")?,
+            timeout,
+        )?),
+        ProviderChoice::GeminiCli => Arc::new(AgentCliProvider::new(
+            AgentCliBackend::GeminiCli,
+            model,
+            timeout,
+        )?),
+        ProviderChoice::VertexAi => Arc::new(VertexAiProvider::from_env(
+            required_model(model, "Google Cloud Vertex AI")?,
+            timeout,
+        )?),
+        ProviderChoice::CodexCli => Arc::new(AgentCliProvider::new(
+            AgentCliBackend::CodexCli,
+            model,
+            timeout,
+        )?),
+    };
+    Ok(provider)
+}
+
+fn required_model(model: Option<String>, provider: &str) -> Result<String> {
+    model
+        .filter(|model| !model.trim().is_empty())
+        .ok_or_else(|| {
+            uriel_core::UrielError::Validation(format!(
+                "pass --model with a model ID for {provider}"
+            ))
+        })
+}
+
 async fn register_agent(
     store: &SurrealStore,
     name: &str,
@@ -248,6 +322,7 @@ mod tests {
             default.command,
             Command::Reason {
                 depth: Depth::Deliberate,
+                provider: ProviderChoice::CopilotCli,
                 ..
             }
         ));
@@ -262,5 +337,33 @@ mod tests {
                 ..
             }
         ));
+
+        let selected = Cli::try_parse_from([
+            "uriel",
+            "reason",
+            "--provider",
+            "vertex-ai",
+            "--model",
+            "gemini-model",
+            "Review this patch",
+        ])
+        .unwrap();
+        assert!(matches!(
+            selected.command,
+            Command::Reason {
+                provider: ProviderChoice::VertexAi,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn hosted_api_provider_requires_explicit_model() {
+        assert!(required_model(None, "Claude API").is_err());
+        assert!(required_model(Some("  ".into()), "Claude API").is_err());
+        assert_eq!(
+            required_model(Some("claude-model".into()), "Claude API").unwrap(),
+            "claude-model"
+        );
     }
 }

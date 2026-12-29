@@ -4,7 +4,7 @@
 > **Status:** Architecture and product roadmap; see the [README](../README.md) for current implementation status.
 > **Target Runtime:** Rust beta, Edition `2024` (see [`rust-toolchain.toml`](../rust-toolchain.toml))
 > **Database:** SurrealDB `4.x` with in-memory, optional embedded-persistent, and optional WebSocket modes
-> **Provider Integrations:** Provider traits and local implementations exist; a narrow Copilot CLI adapter is included in `uriel-cli`, while general hosted-provider integrations remain future work
+> **Provider Integrations:** Offline providers, feature-gated Anthropic/Gemini/Vertex AI APIs, and selected provider CLI adapters are implemented; other provider/runtime integrations remain future work
 > **External Agent Interface:** MCP is a proposed integration and is not included in the current workspace
 
 ---
@@ -81,7 +81,7 @@ flowchart TB
 
     subgraph Providers["uriel-providers"]
         LOCAL["Deterministic fallback<br/>Optional local FastEmbed"]
-        GEMINI["Hosted providers<br/>(future implementations)"]
+        HOSTED["Anthropic, Gemini,<br/>Google Cloud Vertex AI"]
     end
 
     subgraph Store["uriel-surreal (SurrealDB 4.x Adapter)"]
@@ -342,7 +342,7 @@ Any implementation must derive caller identity from trusted transport authentica
 
 The current workspace membership is maintained in [`Cargo.toml`](../Cargo.toml). The implemented crate APIs are in [`uriel-core`](../crates/uriel-core/src/lib.rs), [`uriel-engine`](../crates/uriel-engine/src/lib.rs), [`uriel-providers`](../crates/uriel-providers/src/lib.rs), [`uriel-surreal`](../crates/uriel-surreal/src/lib.rs), and [`uriel-cli`](../crates/uriel-cli/src/main.rs). The schema and local database service are maintained separately in [`schema/0001_init.surql`](../schema/0001_init.surql) and [`docker-compose.yml`](../deploy/docker-compose.yml).
 
-The MCP server remains a proposed extension. `uriel-cli` is a workspace member and provides bounded quick or deliberate reasoning through the separately installed Copilot CLI; it does not own general agent execution.
+The MCP server remains a proposed extension. `uriel-cli` provides bounded quick or deliberate reasoning through selected API and CLI backends. It does not own general agent execution; Antigravity remains an external runtime recipe because its managed agent API executes tools.
 
 For practical crate composition and operational boundaries, see the [integration guide](./integration-guide.md) and [deployment and security guide](./deployment-and-security.md).
 
@@ -444,7 +444,7 @@ These are future evaluation targets, not claims of current superiority over othe
 The workspace provides extension points, but several product decisions remain open and should be made from user requirements and measurements:
 
 1. **Default production embedding:** `DeterministicEmbedder` is suitable for offline tests, not semantic production retrieval. Select a local or remote embedding model based on language/domain quality, resource use, and deployment constraints.
-2. **Remote model integrations:** provider traits exist, but remote Gemini or other hosted LLM/decision provider implementations are not part of the current workspace.
+2. **Remote model integrations:** direct hosted generation currently covers Anthropic Claude, Gemini Developer API, and Google Cloud Vertex AI. Other APIs, decision providers, and embedding providers require separate implementations and evaluation.
 3. **Public integration surface:** validate whether MCP is the primary agent-facing interface and which operations require a CLI or another protocol.
 4. **Authorization model:** define principal identity, tenant boundaries, and access policy before exposing shared stores to untrusted clients.
 5. **Durable events:** determine whether consumers need replayable delivery, and choose an outbox or equivalent design based on ordering and recovery requirements.

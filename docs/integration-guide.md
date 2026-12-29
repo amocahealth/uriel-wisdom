@@ -57,7 +57,8 @@ The [SurrealDB integration tests](../crates/uriel-surreal/tests/mem_integration.
 
 - **Offline and tests:** `DeterministicEmbedder`, `RuleBasedReasoner`, and `HeuristicDecisionProvider` need no credentials or model downloads.
 - **Local semantic embeddings:** enable the `local-fastembed` feature. FastEmbed may download model assets when initialized; plan for network access and local disk usage during setup.
-- **Hosted providers:** implement `EmbeddingProvider`, `LlmProvider`, or `DecisionProvider` in the host application or a separate crate. No hosted provider implementation is bundled in the current workspace.
+- **Hosted model APIs:** enable `uriel-providers`' `hosted-apis` feature for `AnthropicProvider`, `GeminiProvider`, and `VertexAiProvider`. Credentials are read from `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, or Google Application Default Credentials (ADC); Vertex AI also needs `GOOGLE_CLOUD_PROJECT` and optionally `GOOGLE_CLOUD_LOCATION`.
+- **Provider CLIs:** `uriel-cli` can call the installed Claude Code, Gemini CLI, or Codex CLI in bounded, non-interactive modes. Each CLI retains its own authentication, configuration, and data-retention behavior.
 - **Persistent embedded storage:** enable `kv-surrealkv`; use one owning process per database path.
 - **Remote SurrealDB:** enable `protocol-ws` and configure a server URI and credentials through `ConnectConfig`.
 
@@ -65,7 +66,7 @@ The current database schema binds a database to an embedding model ID and dimens
 
 ## Current boundaries
 
-- No MCP server, web UI, scheduler, or hosted control plane is included. The `uriel` CLI is a narrow Copilot CLI adapter, not a general-purpose provider or autonomous agent runtime; see the [CLI guide](./cli.md).
+- No MCP server, web UI, scheduler, or hosted control plane is included. The `uriel` CLI composes selected model APIs and provider CLIs through `LlmProvider`; it is not a general-purpose autonomous agent runtime. Antigravity remains an external integration recipe because its managed agent API executes tools; see the [CLI guide](./cli.md).
 - No complete application authentication or tenant authorization layer is included.
 - `ConversationalSession` invokes caller-supplied `LlmProvider` implementations for bounded, manually stepped replies; it is not an autonomous agent runtime, scheduler, or durable transcript loader.
 - `Crew` routes task handoffs and records status in process memory; task state is not persisted by `MemoryStore`, and task/result event payloads are not durable. Persist/checkpoint the workflow in the host if restart recovery is required.
