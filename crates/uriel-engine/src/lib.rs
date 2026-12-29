@@ -6,6 +6,7 @@ pub mod crew;
 pub mod discussion;
 pub mod graph;
 pub mod thinking;
+pub mod world_model;
 
 pub use consensus::{VoteTally, evaluate_consensus};
 pub use conversation::{ConversationConfig, ConversationalAgent, ConversationalSession};
@@ -16,3 +17,4 @@ pub use graph::{
     GraphStatus, InMemoryCheckpointStore, StateGraph,
 };
 pub use thinking::ThinkingSession;
+pub use world_model::WorldModelSession;

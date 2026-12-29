@@ -17,7 +17,8 @@ pub use scoring::{
 pub use traits::{
     CompletionRequest, CompletionResponse, ConflictAssessment, ContextPacket, DecisionProvider,
     EmbeddingProvider, EventBus, EventStream, LlmProvider, MemoryCandidate, MemoryStore,
-    RecallFilters, RecallRequest, RecalledItem, UrielEvent,
+    RecallFilters, RecallRequest, RecalledItem, UrielEvent, WorldModelForecast, WorldModelOutcome,
+    WorldModelProvider, WorldModelRequest,
 };
 pub use types::{
     AgentContext, AgentRecord, AgentStatus, ConsensusPolicy, ConsensusStrategy, Contradiction,

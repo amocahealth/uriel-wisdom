@@ -167,6 +167,38 @@ pub trait DecisionProvider: Send + Sync {
     async fn check_conflict(&self, a: &str, b: &str) -> Result<ConflictAssessment>;
 }
 
+/// Proposed action evaluated against a caller-supplied snapshot by a world model.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WorldModelRequest {
+    pub current_state: Value,
+    pub action: String,
+    pub horizon_steps: u32,
+}
+
+/// One possible outcome of a simulated action.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WorldModelOutcome {
+    pub description: String,
+    /// Optional likelihood estimate; providers should omit it when uncalibrated.
+    pub likelihood: Option<f32>,
+}
+
+/// Forecast returned by a world-model provider.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WorldModelForecast {
+    pub predicted_state: Value,
+    pub outcomes: Vec<WorldModelOutcome>,
+    pub assumptions: Vec<String>,
+    pub uncertainties: Vec<String>,
+}
+
+/// Provider-neutral action simulator, separate from answer-oriented reasoning.
+#[async_trait]
+pub trait WorldModelProvider: Send + Sync {
+    fn model_id(&self) -> &str;
+    async fn simulate(&self, request: WorldModelRequest) -> Result<WorldModelForecast>;
+}
+
 /// Typed lifecycle events emitted by room operations and workflow coordination.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]

@@ -68,6 +68,7 @@ flowchart TB
         DR["DiscussionRoom<br/>(turns, phases, voting)"]
         CS["ConversationalSession<br/>(bounded, explicit agent turns)"]
         CR["Crew<br/>(role-based task handoffs)"]
+        WM["WorldModelSession<br/>(bounded action simulation)"]
         SG["StateGraph<br/>(routing, fan-out, checkpoints)"]
         CB["Context assembly<br/>(planned)"]
         CW["Memory consolidation<br/>(planned)"]
@@ -75,7 +76,7 @@ flowchart TB
 
     subgraph Core["uriel-core (Contracts & Pure Logic)"]
         DOM["Domain Types & Scopes"]
-        TRAITS["Traits: MemoryStore, EventBus,<br/>EmbeddingProvider, LlmProvider,<br/>DecisionProvider"]
+        TRAITS["Traits: MemoryStore, EventBus,<br/>EmbeddingProvider, LlmProvider,<br/>DecisionProvider, WorldModelProvider"]
         SCORE["Hybrid Reranker &<br/>Token Budgeter"]
     end
 
@@ -180,6 +181,16 @@ The schema migration defines the embedding contract metadata, uniqueness and ord
 The current provider crate offers a deterministic, download-free embedder and optional local FastEmbed support. `FastEmbedProvider::mxbai_large_default()` selects `mixedbread-ai/mxbai-embed-large-v1` with 1024 dimensions; applications can also construct a provider with another FastEmbed model. See [`uriel-providers`](../crates/uriel-providers/src/lib.rs) and its [FastEmbed implementation](../crates/uriel-providers/src/local_fastembed.rs).
 
 `LlmProvider` and `DecisionProvider` define extension points, but the workspace does not currently include a hosted LLM, embedding, or conflict-classification provider. Applications supply their own implementation and manage credentials/network access outside `uriel-core`.
+
+`WorldModelProvider` is a separate, provider-neutral contract for simulating a
+proposed action against caller-supplied JSON state. `WorldModelSession` bounds
+the requested horizon and rejects malformed outcomes; it neither runs actions
+nor determines which action is best. A forecast can include an optional
+likelihood only when the provider supplies one, alongside assumptions and
+uncertainties. No world-model implementation is included. For healthcare use,
+hosts must choose a clinically validated model, protect patient data, and keep
+qualified clinical oversight; the contract does not make outputs diagnostic or
+treatment advice.
 
 The storage adapter records and verifies both embedding model ID and dimension at connection time. Mismatches fail rather than mixing incompatible vectors; the migration and compatibility behavior is in [`migrate.rs`](../crates/uriel-surreal/src/migrate.rs). There is no built-in re-embedding utility yet.
 
