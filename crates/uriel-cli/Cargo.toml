@@ -1,0 +1,21 @@
+[package]
+name = "uriel-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Bounded command-line deliberation over GitHub Copilot CLI"
+
+[[bin]]
+name = "uriel"
+path = "src/main.rs"
+
+[dependencies]
+async-trait.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+uriel-core.workspace = true
+uriel-engine.workspace = true
+uriel-providers.workspace = true
+uriel-surreal.workspace = true
+tokio.workspace = true

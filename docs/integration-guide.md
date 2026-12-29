@@ -12,6 +12,7 @@ Uriel is a library, not a full agent runtime. Your application creates agents an
 | `uriel-engine` | Private thinking sessions, discussion rooms, bounded conversations, role-based crew handoffs, consensus evaluation, and state graphs | [`lib.rs`](../crates/uriel-engine/src/lib.rs), [`thinking.rs`](../crates/uriel-engine/src/thinking.rs), [`discussion.rs`](../crates/uriel-engine/src/discussion.rs), [`conversation.rs`](../crates/uriel-engine/src/conversation.rs), [`crew.rs`](../crates/uriel-engine/src/crew.rs), [`graph/`](../crates/uriel-engine/src/graph/) |
 | `uriel-providers` | Deterministic/offline providers and optional FastEmbed implementation | [`lib.rs`](../crates/uriel-providers/src/lib.rs), [`fallback.rs`](../crates/uriel-providers/src/fallback.rs) |
 | `uriel-surreal` | SurrealDB-backed `MemoryStore`, schema migration, and embedded event bus | [`lib.rs`](../crates/uriel-surreal/src/lib.rs), [`store.rs`](../crates/uriel-surreal/src/store.rs), [`events.rs`](../crates/uriel-surreal/src/events.rs) |
+| `uriel-cli` | Quick or deliberate Copilot-backed reasoning with an ephemeral Uriel room | [`main.rs`](../crates/uriel-cli/src/main.rs), [`copilot.rs`](../crates/uriel-cli/src/copilot.rs) |
 
 Workspace dependencies and feature declarations are in the [root manifest](../Cargo.toml) and the crate [manifests](../crates/uriel-core/Cargo.toml).
 
@@ -64,7 +65,7 @@ The current database schema binds a database to an embedding model ID and dimens
 
 ## Current boundaries
 
-- No MCP server, CLI, web UI, scheduler, or hosted control plane is included.
+- No MCP server, web UI, scheduler, or hosted control plane is included. The `uriel` CLI is a narrow Copilot CLI adapter, not a general-purpose provider or autonomous agent runtime; see the [CLI guide](./cli.md).
 - No complete application authentication or tenant authorization layer is included.
 - `ConversationalSession` invokes caller-supplied `LlmProvider` implementations for bounded, manually stepped replies; it is not an autonomous agent runtime, scheduler, or durable transcript loader.
 - `Crew` routes task handoffs and records status in process memory; task state is not persisted by `MemoryStore`, and task/result event payloads are not durable. Persist/checkpoint the workflow in the host if restart recovery is required.

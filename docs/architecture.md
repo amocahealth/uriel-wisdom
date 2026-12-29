@@ -4,7 +4,7 @@
 > **Status:** Architecture and product roadmap; see the [README](../README.md) for current implementation status.
 > **Target Runtime:** Rust beta, Edition `2024` (see [`rust-toolchain.toml`](../rust-toolchain.toml))
 > **Database:** SurrealDB `4.x` with in-memory, optional embedded-persistent, and optional WebSocket modes
-> **Provider Integrations:** Provider traits and local implementations exist; hosted provider integrations remain future work
+> **Provider Integrations:** Provider traits and local implementations exist; a narrow Copilot CLI adapter is included in `uriel-cli`, while general hosted-provider integrations remain future work
 > **External Agent Interface:** MCP is a proposed integration and is not included in the current workspace
 
 ---
@@ -340,9 +340,9 @@ Any implementation must derive caller identity from trusted transport authentica
 
 ### 11.1 Workspace and Implementations
 
-The current workspace membership is maintained in [`Cargo.toml`](../Cargo.toml). The implemented crate APIs are in [`uriel-core`](../crates/uriel-core/src/lib.rs), [`uriel-engine`](../crates/uriel-engine/src/lib.rs), [`uriel-providers`](../crates/uriel-providers/src/lib.rs), and [`uriel-surreal`](../crates/uriel-surreal/src/lib.rs). The schema and local database service are maintained separately in [`schema/0001_init.surql`](../schema/0001_init.surql) and [`docker-compose.yml`](../deploy/docker-compose.yml).
+The current workspace membership is maintained in [`Cargo.toml`](../Cargo.toml). The implemented crate APIs are in [`uriel-core`](../crates/uriel-core/src/lib.rs), [`uriel-engine`](../crates/uriel-engine/src/lib.rs), [`uriel-providers`](../crates/uriel-providers/src/lib.rs), [`uriel-surreal`](../crates/uriel-surreal/src/lib.rs), and [`uriel-cli`](../crates/uriel-cli/src/main.rs). The schema and local database service are maintained separately in [`schema/0001_init.surql`](../schema/0001_init.surql) and [`docker-compose.yml`](../deploy/docker-compose.yml).
 
-MCP server and CLI crates shown in earlier design sketches are proposed extensions, not members of the current workspace.
+The MCP server remains a proposed extension. `uriel-cli` is a workspace member and provides bounded quick or deliberate reasoning through the separately installed Copilot CLI; it does not own general agent execution.
 
 For practical crate composition and operational boundaries, see the [integration guide](./integration-guide.md) and [deployment and security guide](./deployment-and-security.md).
 
@@ -403,7 +403,7 @@ The original M0–M2 foundation is implemented in this workspace. The roadmap be
    - Add a context builder that combines room state, recent messages, decisions, recalled memories, contradictions, and private scratchpad entries within a caller-supplied token budget.
    - Add an explicit consolidation workflow for extracting, reviewing, deduplicating, and superseding long-term memories.
    - Add graph adapters for ordinary room lifecycle stages and require checkpointing at inspect, propose, critique, synthesize, implement, and verify boundaries.
-   - Complete the MCP server and provide an offline roundtable CLI/demo.
+   - Complete the MCP server and provide a credential-free offline roundtable example. The current CLI uses the authenticated Copilot CLI and is not an offline model runtime.
    - Document agent identity and ensure every exposed operation is scoped and testable.
 
 2. **Memory quality and evaluation**

@@ -12,9 +12,9 @@ Uriel is a Rust framework for building AI agents that can reason privately, part
 
 It combines a typed domain model, pluggable provider interfaces, structured room orchestration, and a SurrealDB 4.x adapter in a modular workspace.
 
-**Status:** early-stage and actively evolving. Uriel is a library workspace, not a turnkey agent platform or hosted service.
+**Status:** early-stage and actively evolving. Uriel is a library workspace with a small Copilot-backed deliberation CLI, not a turnkey agent platform or hosted service.
 
-[Features](#why-uriel) · [Use cases](#use-cases) · [Architecture](#architecture) · [Roadmap](#product-direction-and-feature-roadmap) · [Quick start](#quick-start) · [Alternatives](#related-projects-and-alternatives) · [Build and test](#build-and-test)
+[Features](#why-uriel) · [Use cases](#use-cases) · [Architecture](#architecture) · [Roadmap](#product-direction-and-feature-roadmap) · [Quick start](#quick-start) · [CLI](#uriel-cli) · [Alternatives](#related-projects-and-alternatives) · [Build and test](#build-and-test)
 
 ### Community and mission
 
@@ -68,7 +68,7 @@ These are application patterns enabled by the library, not prebuilt products. Ur
 
 Uriel is an in-progress Rust workspace. The core domain types and traits, orchestration engine, provider fallbacks, SurrealDB adapter, migration, recall, and end-to-end deliberation test are implemented.
 
-The MCP server and remote provider integrations described in the architecture document are planned; they are not included in the current workspace.
+The MCP server and general-purpose hosted provider integrations described in the architecture document are planned. The `uriel` CLI includes a narrow adapter that invokes an already installed and authenticated GitHub Copilot CLI.
 
 ## Product direction and feature roadmap
 
@@ -192,6 +192,7 @@ flowchart LR
 | [`uriel-engine`](./crates/uriel-engine) | Private thinking, bounded conversations, role-based crew task handoffs, discussion rooms, room phases, voting, and consensus |
 | [`uriel-providers`](./crates/uriel-providers) | Deterministic embeddings, offline reasoning, conflict heuristics, and optional local FastEmbed |
 | [`uriel-surreal`](./crates/uriel-surreal) | SurrealDB 4.x storage, migrations, event transport, and hybrid recall |
+| [`uriel-cli`](./crates/uriel-cli) | `uriel reason` for bounded quick or deliberate reasoning through GitHub Copilot CLI |
 
 See [Architecture](./docs/architecture.md) for the data model, memory taxonomy, retrieval design, and implementation roadmap. It distinguishes current behavior from proposed work and links to the maintained schema and source files.
 
@@ -206,6 +207,20 @@ See [Architecture](./docs/architecture.md) for the data model, memory taxonomy, 
 Explore the workspace crates from the [workspace manifest](./Cargo.toml). The complete dependency declarations and crate-specific features are in each crate's [`Cargo.toml`](./crates/uriel-core/Cargo.toml), [`Cargo.toml`](./crates/uriel-engine/Cargo.toml), [`Cargo.toml`](./crates/uriel-providers/Cargo.toml), and [`Cargo.toml`](./crates/uriel-surreal/Cargo.toml).
 
 For the first run, use the in-memory database and deterministic embedder in the [embedded integration tests](./crates/uriel-surreal/tests/mem_integration.rs). This is the lowest-friction setup for tests and local experiments; it does not persist data between processes.
+
+### Uriel CLI
+
+The CLI uses the installed [GitHub Copilot CLI](https://docs.github.com/en/copilot/github-copilot-in-the-cli), so install it and authenticate first with `copilot login`. Then run:
+
+```bash
+# One Copilot request; lowest-cost path
+cargo run -p uriel-cli -- reason --depth quick "Summarize the main risks in this design"
+
+# Analyst, skeptic, then synthesis; print all three responses
+cargo run -p uriel-cli -- reason --show-reviews "Review this change for correctness"
+```
+
+By default, deliberate mode makes three Copilot requests; `--depth quick` makes one. The CLI enables only Copilot's `view`, `grep`, and `glob` tools, not shell or file-writing tools. Prompts and any repository content those tools read are sent to Copilot. Uriel's local room is in-memory, but Copilot CLI retention follows GitHub's account and CLI policies. Do not send sensitive content unless that handling is acceptable. The output-token target is soft, and model availability or request quotas—including on Copilot Free—are controlled by GitHub. See the [CLI guide](./docs/cli.md) for all options and boundaries.
 
 ## Key capabilities
 
