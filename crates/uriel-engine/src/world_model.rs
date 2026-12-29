@@ -30,6 +30,12 @@ impl WorldModelSession {
         self.provider.model_id()
     }
 
+    /// Return the configured maximum forecast horizon.
+    #[must_use]
+    pub const fn max_horizon_steps(&self) -> u32 {
+        self.max_horizon_steps
+    }
+
     /// Simulate one proposed action without executing it.
     pub async fn simulate(&self, request: WorldModelRequest) -> Result<WorldModelForecast> {
         if request.action.trim().is_empty() {

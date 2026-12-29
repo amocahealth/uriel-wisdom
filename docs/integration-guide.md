@@ -9,7 +9,7 @@ Uriel is a library, not a full agent runtime. Your application creates agents an
 | Crate | Use it for | Reference |
 |---|---|---|
 | `uriel-core` | Domain types, IDs, async traits, recall requests, scoring, token budgets, and the world-model provider contract | [`lib.rs`](../crates/uriel-core/src/lib.rs), [`traits.rs`](../crates/uriel-core/src/traits.rs) |
-| `uriel-engine` | Private thinking sessions, discussion rooms, bounded conversations, role-based crew handoffs, consensus evaluation, state graphs, and bounded world-model calls | [`lib.rs`](../crates/uriel-engine/src/lib.rs), [`thinking.rs`](../crates/uriel-engine/src/thinking.rs), [`discussion.rs`](../crates/uriel-engine/src/discussion.rs), [`conversation.rs`](../crates/uriel-engine/src/conversation.rs), [`crew.rs`](../crates/uriel-engine/src/crew.rs), [`graph/`](../crates/uriel-engine/src/graph/), [`world_model.rs`](../crates/uriel-engine/src/world_model.rs) |
+| `uriel-engine` | Private thinking sessions, discussion rooms, bounded conversations, role-based crew handoffs, consensus evaluation, state graphs, and model-based planning | [`lib.rs`](../crates/uriel-engine/src/lib.rs), [`thinking.rs`](../crates/uriel-engine/src/thinking.rs), [`discussion.rs`](../crates/uriel-engine/src/discussion.rs), [`conversation.rs`](../crates/uriel-engine/src/conversation.rs), [`crew.rs`](../crates/uriel-engine/src/crew.rs), [`graph/`](../crates/uriel-engine/src/graph/), [`planning.rs`](../crates/uriel-engine/src/planning.rs), [`world_model.rs`](../crates/uriel-engine/src/world_model.rs) |
 | `uriel-providers` | Deterministic/offline providers and optional FastEmbed implementation | [`lib.rs`](../crates/uriel-providers/src/lib.rs), [`fallback.rs`](../crates/uriel-providers/src/fallback.rs) |
 | `uriel-surreal` | SurrealDB-backed `MemoryStore`, schema migration, and embedded event bus | [`lib.rs`](../crates/uriel-surreal/src/lib.rs), [`store.rs`](../crates/uriel-surreal/src/store.rs), [`events.rs`](../crates/uriel-surreal/src/events.rs) |
 | `uriel-cli` | Quick or deliberate Copilot-backed reasoning with an ephemeral Uriel room | [`main.rs`](../crates/uriel-cli/src/main.rs), [`copilot.rs`](../crates/uriel-cli/src/copilot.rs) |
@@ -26,7 +26,7 @@ Workspace dependencies and feature declarations are in the [root manifest](../Ca
 6. **Run an explicit conversation if useful.** `ConversationalSession` can persist human messages and generate one provider-backed agent reply per call. Configure a maximum agent-turn count, prompt-history length, and output-token limit; supply prior messages when restoring a session. The host remains responsible for authentication, membership checks, and deciding when to request another agent turn.
 7. **Delegate role-oriented tasks if useful.** Build a `Crew` from room participants, attach routing roles and capability labels, create a `CrewTask`, then call `assign_task`, `delegate_task`, and `complete_task` as your host workflow proceeds. The host executes the task and decides what tools are actually available; capability labels are routing hints, not permission grants.
 8. **Evaluate consensus.** Use `VoteTally` and `evaluate_consensus` to apply the room's chosen policy. The application decides when to collect votes and when to resolve a decision.
-9. **Simulate candidate actions when useful.** Implement `WorldModelProvider` for a domain simulator or selected model, then call `WorldModelSession::simulate` with a state snapshot, proposed action, and bounded horizon. Use `LlmProvider` or another reasoning component to evaluate the forecast and choose whether to act; neither provider grants execution authority.
+9. **Plan against simulated outcomes when useful.** Implement `WorldModelProvider`, configure `ModelBasedPlanningGraph` with an `LlmProvider`, a `WorldModelSession`, and a finite re-plan budget, then invoke it with a state snapshot and goal. The graph proposes, simulates, evaluates, and may re-plan; `selected_for_review` is not authorization or clinical approval, and no action is executed.
 10. **Recall knowledge.** Call the `MemoryStore` recall and graph/contradiction APIs with a caller-provided `AgentContext`. The application should establish that context from trusted identity and membership data; it is not authentication by itself.
 11. **Subscribe to events if useful.** Room subscribers receive `TaskAssigned` and `TaskCompleted` lifecycle events. These events include task descriptions and completion results; raw event subscribers can also observe them. The host must control event-bus access and avoid sending secrets in task payloads. `BroadcastEventBus` is transient and bounded, so consumers must not treat it as a durable queue or audit log.
 
@@ -51,17 +51,22 @@ separately estimates how a proposed action could change supplied state.
 `WorldModelSession` rejects blank actions, zero or over-limit horizons, empty
 outcome lists, blank outcome descriptions, missing/blank assumptions or
 uncertainties, and non-finite or out-of-range likelihoods. Call
-`WorldModelSession::model_id` when recording forecast provenance. It does not
-establish that a provider is accurate or calibrated, execute actions, or select
-a plan. Hosts own provider selection, evaluation, and any real-world action
-gates.
+`WorldModelSession::model_id` when recording forecast provenance.
+`ModelBasedPlanningGraph` uses structured reasoning responses to propose an
+action, simulate it, evaluate the forecast, and re-plan up to `max_replans`.
+It returns `selected_for_review` with `host_review_required` when reasoning
+retains a candidate, or `replan_limit` when the budget is exhausted. A completed
+graph run is not necessarily a selected plan. Hosts own provider evaluation
+and any real-world action gates.
 
-The world-model request contains caller-supplied JSON state. Do not include
-credentials or patient-identifiable information unless the host has appropriate
-authorization, privacy controls, and a provider whose handling is approved.
+The planning graph sends caller-supplied JSON state to both the reasoning and
+world-model providers. Do not include credentials or patient-identifiable
+information unless the host has appropriate authorization, privacy controls,
+and providers whose handling is approved.
 For healthcare research or education, use clinically validated models and
-qualified oversight; this interface is not a diagnostic or treatment system.
-Uriel does not currently bundle a simulator or medical model.
+qualified oversight; this graph is not a diagnostic or treatment system and
+does not provide clinical approval. Uriel does not bundle a simulator or
+medical model.
 
 ## End-to-end reference
 
@@ -72,6 +77,8 @@ The [conversation integration test](../crates/uriel-engine/tests/conversation.rs
 The [crew integration test](../crates/uriel-engine/tests/crew.rs) demonstrates role/capability routing, reassignment, task completion, and room-scoped lifecycle events.
 
 The [world-model integration test](../crates/uriel-engine/tests/world_model.rs) demonstrates provider invocation, horizon enforcement, forecast validation, and model ID access.
+
+The [planning integration test](../crates/uriel-engine/tests/planning.rs) demonstrates a bounded plan/simulate/evaluate/re-plan cycle, exhausted re-plan behavior, and rejection of malformed reasoning output.
 
 The [SurrealDB integration tests](../crates/uriel-surreal/tests/mem_integration.rs) show the in-memory store setup, schema checks, recall, and scope-related behavior. Prefer these references over copying sample code into documentation.
 

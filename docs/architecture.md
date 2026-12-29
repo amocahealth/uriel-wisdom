@@ -69,6 +69,7 @@ flowchart TB
         CS["ConversationalSession<br/>(bounded, explicit agent turns)"]
         CR["Crew<br/>(role-based task handoffs)"]
         WM["WorldModelSession<br/>(bounded action simulation)"]
+        MP["ModelBasedPlanningGraph<br/>(plan / simulate / evaluate / re-plan)"]
         SG["StateGraph<br/>(routing, fan-out, checkpoints)"]
         CB["Context assembly<br/>(planned)"]
         CW["Memory consolidation<br/>(planned)"]
@@ -185,12 +186,15 @@ The current provider crate offers a deterministic, download-free embedder and op
 `WorldModelProvider` is a separate, provider-neutral contract for simulating a
 proposed action against caller-supplied JSON state. `WorldModelSession` bounds
 the requested horizon and rejects malformed outcomes; it neither runs actions
-nor determines which action is best. A forecast can include an optional
-likelihood only when the provider supplies one, alongside assumptions and
-uncertainties. No world-model implementation is included. For healthcare use,
-hosts must choose a clinically validated model, protect patient data, and keep
-qualified clinical oversight; the contract does not make outputs diagnostic or
-treatment advice.
+nor determines which action is best. `ModelBasedPlanningGraph` composes an
+`LlmProvider` with the world model to plan, simulate, evaluate, and re-plan
+within a configured budget. A selected candidate is returned for host review;
+the graph contains no action executor or authorization grant. A forecast can
+include an optional likelihood only when the provider supplies one, alongside
+assumptions and uncertainties. No world-model implementation is included. For
+healthcare use, hosts must choose a clinically validated model, protect patient
+data sent to both providers, and keep qualified clinical oversight; the
+contract does not make outputs diagnostic or treatment advice.
 
 The storage adapter records and verifies both embedding model ID and dimension at connection time. Mismatches fail rather than mixing incompatible vectors; the migration and compatibility behavior is in [`migrate.rs`](../crates/uriel-surreal/src/migrate.rs). There is no built-in re-embedding utility yet.
 

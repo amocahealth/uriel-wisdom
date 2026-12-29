@@ -66,7 +66,7 @@ These are application patterns enabled by the library, not prebuilt products. Ur
 
 ## Project status
 
-Uriel is an in-progress Rust workspace. The core domain types and traits, orchestration engine, provider fallbacks, SurrealDB adapter, migration, recall, bounded world-model provider contract, and end-to-end deliberation test are implemented.
+Uriel is an in-progress Rust workspace. The core domain types and traits, orchestration engine, provider fallbacks, SurrealDB adapter, migration, recall, bounded world-model provider contract, and plan/simulate/evaluate/re-plan graph are implemented.
 
 The MCP server and general-purpose agent runtime remain planned. `uriel-providers` now includes feature-gated Anthropic Claude, Gemini API, and Google Cloud Vertex AI text providers; the CLI also supports Copilot, Claude Code, Gemini CLI, and Codex CLI backends.
 
@@ -103,7 +103,7 @@ Build toward these use cases in this order:
 1. **Make the existing path tangible:** ship a runnable, credential-free example that combines graph execution, shared deliberation, and memory recall. Measure checkout-to-success and keep the example in CI.
 2. **Harden stateful workflows:** add a durable `CheckpointStore` adapter, explicit human interrupt/continue semantics, and observable graph step events. Test interrupted runs, restarts, and failure paths before advertising long-running workflow support.
 3. **Connect existing agent runtimes:** provide least-privilege protocol/tool adapters and small integration examples for graph runtimes and team frameworks. Keep model invocation, credentials, tool execution, and scheduling in the host application.
-4. **Add model-based planning:** let reasoning propose candidate actions, use a `WorldModelProvider` to forecast outcomes, then evaluate and re-plan in a bounded graph. Keep simulation and real-world execution separate; evaluate calibration and uncertainty handling before making domain claims.
+4. **Evaluate model-based planning:** measure forecast calibration and uncertainty handling for the implemented bounded plan/simulate/evaluate/re-plan graph before making domain claims. Keep simulation and real-world execution separate.
 5. **Complete memory continuity:** implement budgeted context assembly and reviewable consolidation with provenance, validity, supersession, and contradiction handling. Preserve append-and-link history rather than silently deleting disputed knowledge.
 6. **Raise the operational bar:** add authorization-boundary tests, tracing, retry/limit guidance, and recovery procedures before broadening storage or provider choices.
 
@@ -115,8 +115,8 @@ This is a proposed order of work, not a release commitment. Dates and exact scop
 
 | Phase | Status | Planned capabilities | Completion evidence |
 |---|---|---|---|
-| **Foundation** | **Implemented baseline** | Rust workspace; typed core and async traits; private thinking and room lifecycle; bounded agent/human conversations; role/capability-based task handoffs and lifecycle events; consensus evaluation; state graphs; bounded world-model provider contract; SurrealDB adapter and schema guard; deterministic provider; optional FastEmbed; embedded integration tests | Workspace tests cover graph execution, crew handoffs, world-model validation, core scoring, schema compatibility, deliberation, recall, and room isolation |
-| **Workflow MVP** | **Next** | Runnable credential-free roundtable example; durable graph checkpoint adapter; explicit human interrupt/continue; budgeted context builder; reviewable memory consolidation; a plan/simulate/evaluate/re-plan graph example | A new developer can run an offline graph, interrupt and resume it, trace a room decision to its source evidence, and verify that simulated actions are never automatically executed |
+| **Foundation** | **Implemented baseline** | Rust workspace; typed core and async traits; private thinking and room lifecycle; bounded agent/human conversations; role/capability-based task handoffs and lifecycle events; consensus evaluation; state graphs; bounded world-model provider contract and plan/simulate/evaluate/re-plan graph; SurrealDB adapter and schema guard; deterministic provider; optional FastEmbed; embedded integration tests | Workspace tests cover graph execution, crew handoffs, bounded re-planning, world-model validation, core scoring, schema compatibility, deliberation, recall, and room isolation |
+| **Workflow MVP** | **Next** | Runnable credential-free roundtable example; durable graph checkpoint adapter; explicit human interrupt/continue; budgeted context builder; reviewable memory consolidation | A new developer can run an offline graph, interrupt and resume it, trace a room decision to its source evidence, and verify that simulated actions are never automatically executed |
 | **External integration** | **Next** | MCP server with least-privilege tools/resources; graph step/event examples; provider retries and configuration; integration recipes for external agent runtimes | Integrations use trusted caller identity and configured scope; failures are observable and retryable; examples build without proprietary model credentials |
 | **Measured memory** | **After integration MVP** | Versioned retrieval evaluation set; hybrid-recall tuning; provenance and freshness policies; explainable recall results; deduplication and conflict review; configurable consolidation policies | CI reports retrieval and context-quality metrics against a fixed baseline; changes are judged on relevance, source traceability, and token cost |
 | **Production readiness** | **Parallel hardening track** | Strong identity and access-control model; tenant/room isolation tests; safe schema and embedding migrations; durable event delivery option; tracing, health checks, backup/recovery guidance, and operational limits | Security tests exercise cross-scope access; migration/recovery procedures are tested; operators can diagnose failed storage, provider, and event paths |
@@ -191,7 +191,7 @@ flowchart LR
 | Crate | Purpose |
 |---|---|
 | [`uriel-core`](./crates/uriel-core) | Domain types, entity IDs, traits, hybrid scoring, cognitive reranking, and context budgeting |
-| [`uriel-engine`](./crates/uriel-engine) | Private thinking, bounded conversations, role-based crew task handoffs, discussion rooms, room phases, voting, and consensus |
+| [`uriel-engine`](./crates/uriel-engine) | Private thinking, bounded conversations, role-based crew task handoffs, discussion rooms, consensus, and model-based planning graphs |
 | [`uriel-providers`](./crates/uriel-providers) | Deterministic embeddings, offline reasoning, conflict heuristics, optional local FastEmbed, and feature-gated Claude/Gemini/Vertex AI APIs |
 | [`uriel-surreal`](./crates/uriel-surreal) | SurrealDB 4.x storage, migrations, event transport, and hybrid recall |
 | [`uriel-cli`](./crates/uriel-cli) | `uriel reason` for bounded quick or deliberate reasoning through GitHub Copilot CLI |
@@ -283,9 +283,10 @@ Reasoning and world modeling are separate, complementary provider responsibiliti
 
 - **Reasoning** uses `LlmProvider` to interpret evidence and decide what action to consider.
 - **World modeling** uses `WorldModelProvider` to simulate a proposed action against a caller-supplied state snapshot and report predicted state, possible outcomes, assumptions, and uncertainties.
-- `WorldModelSession` bounds simulation horizons and validates provider output. It does not execute actions, choose a plan, or claim that a forecast is calibrated.
+- `ModelBasedPlanningGraph` composes `LlmProvider` reasoning with `WorldModelSession` simulation, evaluates forecasts, and re-plans only within a configured limit.
+- A selected candidate is marked `selected_for_review` with `host_review_required`; the graph does not execute actions or grant authorization. Model acceptance is not evidence that a forecast is calibrated.
 
-Uriel defines the integration contract but does not ship a simulator or medical model. Healthcare applications must use independently validated models and clinical oversight; these forecasts are not for diagnosis or treatment. Do not send patient-identifiable data to a provider without appropriate authorization and data-handling controls.
+Uriel defines the integration contract but does not ship a simulator or medical model. Healthcare applications must use independently validated models and clinical oversight; these forecasts are not for diagnosis or treatment. The graph sends state to both configured reasoning and world-model providers, so do not send patient-identifiable data without appropriate authorization and data-handling controls.
 
 ### Memory and retrieval
 
@@ -334,6 +335,9 @@ cargo test -p uriel-engine --test deliberation
 
 # Run only graph workflow tests
 cargo test -p uriel-engine --test graph
+
+# Run model-based planning workflow tests
+cargo test -p uriel-engine --test planning
 
 # Run SurrealDB embedded integration tests
 cargo test -p uriel-surreal --test mem_integration

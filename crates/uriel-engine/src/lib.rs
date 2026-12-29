@@ -5,6 +5,7 @@ pub mod conversation;
 pub mod crew;
 pub mod discussion;
 pub mod graph;
+pub mod planning;
 pub mod thinking;
 pub mod world_model;
 
@@ -16,5 +17,6 @@ pub use graph::{
     CheckpointStore, GraphBuilder, GraphCheckpoint, GraphNode, GraphRoute, GraphRouter, GraphRun,
     GraphStatus, InMemoryCheckpointStore, StateGraph,
 };
+pub use planning::{ModelBasedPlanningConfig, ModelBasedPlanningGraph};
 pub use thinking::ThinkingSession;
 pub use world_model::WorldModelSession;
