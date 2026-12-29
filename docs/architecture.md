@@ -773,21 +773,66 @@ volumes:
 
 ---
 
-## 14. Phased Implementation Roadmap
+## 14. Implementation Status & Product Roadmap
 
-- **M0 — Toolchain, Workspace & Schema:** Install nightly toolchain (`rust-toolchain.toml`), scaffold Cargo workspace (Edition `2024`), `uriel-core` types/traits/errors, `schema/0001_init.surql`, `deploy/docker-compose.yml`.
-- **M1 — SurrealDB Adapter & Local/Hash Embeddings:** `uriel-surreal` (`mem://`, `surrealkv://`, `ws://`), migrations + `schema_meta` (`embed_model` + `embed_dim` guard), `search::rrf` hybrid recall, cognitive reranker, `DeterministicEmbedder` + `fastembed` (`mxbai-embed-large-v1` 1024-dim default; optional `qwen3` feature).
-- **M2 — Thinking, Discussion & Events:** `ThinkingSession`, `DiscussionRoom` state machine, transactional `seq`, epistemic edges, voting/consensus, `EventBus` (`broadcast` + `LIVE SELECT`).
-- **M3 — Consolidation, Context Builder & Gemini Provider:** `ContextBuilder` token budgeting, contradiction surfacing, `ConsolidationWorker`, `RuleBasedReasoner` fallback, and **`provider-gemini`** (`gemini-embedding-2`, `gemini-4-hydrogen`, `gemini-4-carbon`, `gemini-decision-1`).
-- **M4 — MCP Server (`uriel-mcp`, Priority):** Official `rmcp` v3.17 server with stdio + Streamable HTTP transports, full tool/resource/prompt suite, agent isolation tests, sample client configs (Claude/Gemini/Codex).
-- **M5 — CLI Demo & Hardening:** `uriel-cli` roundtable demo, DB inspector, re-embed/migration utility for switching embedding models, local model benchmark suite on Ryzen 5 7530U, and SurrealDB `PERMISSIONS` hardening for remote deployments.
-- **M6 — Future Extensions:** Optional REST/WebSocket gateway (only if needed beyond MCP), additional remote providers (OpenAI-compat/Ollama), multimodal memory items via `gemini-embedding-2` (images/PDFs/audio).
+The original M0–M2 foundation is implemented in this workspace. The roadmap below replaces the original bootstrap checklist; it separates current capabilities from proposed work. It is an ordering proposal, not a release schedule.
 
----
+### Implemented foundation
 
-## 15. Remaining Small Confirmation Before M0
-All major architectural choices are now locked in: **Uriel**, **Rust nightly (Edition 2024)**, **1024-dim `mxbai-embed-large-v1` default local embedding (with `Qwen3-Embedding-0.6B/4B` tiers and `local-hash` CI fallback)**, **Gemini default remote provider**, and **MCP server (`uriel-mcp`) prioritized ahead of REST**.
+- **Workspace and domain:** Edition 2024 Cargo workspace, `uriel-core` domain types, async storage/provider traits, scoring, and token-budget primitives.
+- **Storage and retrieval:** `uriel-surreal` supports in-memory storage by default, optional SurrealKV and WebSocket features, schema migration, embedding-space compatibility checks, hybrid recall, graph expansion, and contradiction listing.
+- **Provider baseline:** deterministic offline embedding, rule-based reasoning, heuristic conflict checks, and optional local FastEmbed.
+- **Orchestration:** private `ThinkingSession`, `DiscussionRoom`, phase transitions, relations, decision voting, consensus evaluation, and event bus abstractions.
+- **Verification:** unit and embedded integration tests, including end-to-end deliberation, recall, and isolation cases.
 
-Only two minor notes to confirm if you have a preference before I scaffold M0:
-1. **Default local model pick:** Start M1 with `mixedbread-ai/mxbai-embed-large-v1` (fast English 1024-dim) or `Qwen/Qwen3-Embedding-0.6B` (stronger multilingual/code 1024-dim, slightly slower on CPU)?
-2. **Proceed to M0?** Say the word if you'd like me to install `nightly` via `rustup` and scaffold M0 now.
+### Proposed phases
+
+1. **MVP workflow**
+   - Add a context builder that combines room state, recent messages, decisions, recalled memories, contradictions, and private scratchpad entries within a caller-supplied token budget.
+   - Add an explicit consolidation workflow for extracting, reviewing, deduplicating, and superseding long-term memories.
+   - Complete the MCP server and provide an offline roundtable CLI/demo.
+   - Document agent identity and ensure every exposed operation is scoped and testable.
+
+2. **Memory quality and evaluation**
+   - Create a versioned retrieval dataset and report recall relevance, provenance coverage, freshness, contradiction discovery, and token use.
+   - Improve hybrid retrieval and provide explainable results that show why an item was returned.
+   - Test consolidation for duplicate memories, conflicting evidence, expiry, and supersession.
+   - Keep benchmarks reproducible across model IDs, embedding dimensions, and store configurations.
+
+3. **Production readiness**
+   - Define authentication, authorization, tenant isolation, and room-level access policies before recommending remote multi-user deployment.
+   - Add migration and re-embedding utilities with dry-run/rollback guidance.
+   - Add tracing, health/diagnostic hooks, operational limits, and backup/restore documentation.
+   - Offer durable event delivery where applications require recovery across process restarts; the embedded broadcast bus remains a lightweight in-process option.
+
+4. **Developer ecosystem**
+   - Stabilize and document public crate APIs, compatibility expectations, and upgrade paths.
+   - Add integration recipes for existing agent orchestration frameworks rather than requiring users to migrate runtimes.
+   - Add optional provider implementations and configuration helpers while keeping credentials and network calls outside `uriel-core`.
+
+5. **Validated extensions**
+   - Evaluate multimodal memory, additional storage adapters, richer human approval workflows, and optional hosted management.
+   - Add extensions only when a concrete user workflow and evaluation justify the extra maintenance and operational surface.
+
+### Success criteria
+
+Evaluate the project on task-level evidence rather than feature-count parity:
+
+- time and steps required to run an offline end-to-end example;
+- retrieval relevance, provenance coverage, stale-memory rate, and context-token efficiency on a versioned dataset;
+- lifecycle reliability with retries and concurrent writers;
+- verified tenant and room isolation, migration safety, and recovery procedures;
+- working integrations built against stable APIs.
+
+These are future evaluation targets, not claims of current superiority over other frameworks. See the project README's [feature roadmap](../README.md#product-direction-and-feature-roadmap) and [alternatives overview](../README.md#related-projects-and-alternatives) for the product positioning.
+
+## 15. Open Design Decisions
+
+The workspace provides extension points, but several product decisions remain open and should be made from user requirements and measurements:
+
+1. **Default production embedding:** `DeterministicEmbedder` is suitable for offline tests, not semantic production retrieval. Select a local or remote embedding model based on language/domain quality, resource use, and deployment constraints.
+2. **Remote model integrations:** provider traits exist, but remote Gemini or other hosted LLM/decision provider implementations are not part of the current workspace.
+3. **Public integration surface:** validate whether MCP is the primary agent-facing interface and which operations require a CLI or another protocol.
+4. **Authorization model:** define principal identity, tenant boundaries, and access policy before exposing shared stores to untrusted clients.
+5. **Durable events:** determine whether consumers need replayable delivery, and choose an outbox or equivalent design based on ordering and recovery requirements.
+6. **Optionality:** keep SurrealDB and built-in providers useful defaults while deciding whether user demand justifies additional storage adapters, providers, or hosted services.

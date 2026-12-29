@@ -14,7 +14,7 @@ It combines a typed domain model, pluggable provider interfaces, structured room
 
 **Status:** early-stage and actively evolving. Uriel is a library workspace, not a turnkey agent platform or hosted service.
 
-[Features](#why-uriel) · [Use cases](#use-cases) · [Architecture](#architecture) · [Quick start](#quick-start) · [Alternatives](#related-projects-and-alternatives) · [Build and test](#build-and-test)
+[Features](#why-uriel) · [Use cases](#use-cases) · [Architecture](#architecture) · [Roadmap](#product-direction-and-feature-roadmap) · [Quick start](#quick-start) · [Alternatives](#related-projects-and-alternatives) · [Build and test](#build-and-test)
 
 ## Why Uriel
 
@@ -58,7 +58,48 @@ These are application patterns enabled by the library, not prebuilt products. Ur
 
 Uriel is an in-progress Rust workspace. The core domain types and traits, orchestration engine, provider fallbacks, SurrealDB adapter, migration, recall, and end-to-end deliberation test are implemented.
 
-The architecture document also describes longer-term interfaces, including MCP servers and remote provider integrations. Those items are not yet implemented unless they exist in the workspace shown here.
+The MCP server and remote provider integrations described in the architecture document are planned; they are not included in the current workspace.
+
+## Product direction and feature roadmap
+
+No roadmap can guarantee that one project will outcompete every alternative. Uriel's goal is to be an especially strong **Rust-first shared memory and deliberation layer**: interoperable with existing agent runtimes, durable and inspectable by default, and practical to run locally or self-host.
+
+The strategy is to win on a focused set of dimensions rather than replicate every framework's agent runtime, integration catalog, or hosted platform.
+
+### Competitive priorities
+
+| Priority | Feature direction | Why it matters |
+|---|---|---|
+| **Shared deliberation** | Make private-to-room promotion, evidence links, dissent, votes, and decisions a coherent API | Multi-agent state should represent how a decision was reached, not just store a transcript |
+| **Memory quality** | Preserve provenance, versions, contradictions, and validity; evaluate retrieval against reproducible datasets | Memory should be attributable and measurable, not just a vector lookup |
+| **Runtime neutrality** | Expose stable Rust traits and a small set of integration protocols instead of owning agent execution | Teams can pair Uriel with the orchestration stack they already use |
+| **Trust and operations** | Add explicit authorization boundaries, migration safety, observability, and deployment guidance | Durable shared state needs production-grade controls before it is safe to depend on |
+| **Low-friction adoption** | Keep a zero-credential offline path, publish focused examples, and make the common lifecycle easy to test | A specialized data layer only helps if developers can evaluate it quickly |
+
+### Phased roadmap
+
+This is a proposed order of work, not a release commitment. Dates and exact scope should follow user feedback and evaluation results.
+
+| Phase | Status | Planned capabilities | Completion evidence |
+|---|---|---|---|
+| **Foundation** | **Implemented baseline** | Rust workspace; typed core and async traits; private thinking and room lifecycle; consensus evaluation; SurrealDB adapter and schema guard; deterministic provider; optional FastEmbed; embedded integration tests | Workspace tests cover core scoring, schema compatibility, deliberation, recall, and room isolation |
+| **MVP workflow** | **Next** | Budgeted context builder; explicit memory consolidation and supersession workflow; usable event subscription examples; MCP server with least-privilege tools/resources; runnable roundtable CLI/demo | A new developer can run an offline multi-agent lifecycle end to end; MCP clients can inspect and contribute only within configured identity/scope |
+| **Measured memory** | **After MVP** | Versioned retrieval evaluation set; hybrid-recall tuning; provenance and freshness policies; explainable recall results; deduplication and conflict review; configurable consolidation policies | CI reports retrieval and context-quality metrics against a fixed baseline; changes are judged on relevance, source traceability, and token cost |
+| **Production readiness** | **Parallel hardening track** | Strong identity and access-control model; tenant/room isolation tests; safe schema and embedding migrations; durable event delivery option; tracing, health checks, backup/recovery guidance, and operational limits | Security tests exercise cross-scope access; migration/recovery procedures are tested; operators can diagnose failed storage, provider, and event paths |
+| **Developer ecosystem** | **Following validation** | Stable public API and crate docs; examples for existing orchestration frameworks; provider configuration and retries; optional CLI inspection and maintenance tools; compatibility and upgrade guides | Documented integrations build in CI; semver and migration policies are published; examples do not require proprietary model credentials |
+| **Differentiating extensions** | **Exploratory** | Multimodal memory; additional storage/provider adapters; richer audit and human-approval workflows; optional hosted management layer | Each extension is backed by a concrete use case and comparative evaluation; core remains usable without hosted services |
+
+### What “competitive” should mean
+
+Track evidence rather than feature-count parity:
+
+- **Adoption:** time from checkout to a passing offline example; number of integrations that use stable interfaces.
+- **Memory quality:** retrieval relevance, source coverage, stale-memory rate, contradiction surfacing, and regression results on a versioned test set.
+- **Efficiency:** context tokens used for a task, retrieval latency by deployment mode, and cost per completed workflow where applicable.
+- **Reliability:** successful lifecycle completion under retries and concurrent writers; migration and backup/restore test results.
+- **Trust:** authorization-boundary test coverage, auditable decision lineage, and clearly documented data handling.
+
+These are evaluation targets, not claims that Uriel currently beats other projects on those metrics. Prioritize features that improve these measures for real users over broad but shallow framework parity.
 
 ## Architecture
 
@@ -367,6 +408,8 @@ Uriel may be a good fit when you:
 - prefer to own your orchestration and choose local or self-hosted infrastructure.
 
 Consider another framework—or use Uriel alongside one—when you need a ready-to-run agent runtime, extensive prebuilt integrations, managed hosting, a visual workflow editor, or turnkey memory APIs. Uriel can provide shared memory and deliberation primitives beneath a separate orchestration layer.
+
+The roadmap above targets complementary integration rather than replacing these projects wholesale: Uriel should make their agents better at sharing durable evidence and decisions.
 
 ## Design principles
 
