@@ -42,9 +42,15 @@ fn main() {
     if migrations.is_empty() {
         panic!("no SurrealDB migrations found in {}", schema_dir.display());
     }
-    if migrations.windows(2).any(|pair| pair[0].0 == pair[1].0) {
+    if migrations[0].0 != 1 {
         panic!(
-            "duplicate SurrealDB migration version in {}",
+            "first SurrealDB migration must be version 1, found {}",
+            migrations[0].0
+        );
+    }
+    if migrations.windows(2).any(|pair| pair[1].0 != pair[0].0 + 1) {
+        panic!(
+            "SurrealDB migration versions must be unique and contiguous in {}",
             schema_dir.display()
         );
     }

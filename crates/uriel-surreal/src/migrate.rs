@@ -21,34 +21,10 @@ pub async fn ensure_schema(
         ));
     }
 
-    // Attempt to read schema_meta; on a fresh DB the table/record does not exist yet.
-    let mut existing_resp = db
-        .query("SELECT version, embed_model, embed_dim, applied_at FROM $id")
-        .bind(("id", rid("schema_meta", "current")))
-        .await
-        .map_err(|e| UrielError::Storage(format!("failed querying schema_meta: {e}")))?;
+    let existing = read_schema_meta(db).await?;
 
-    let existing = existing_resp
-        .take::<Vec<SchemaMetaRow>>(0)
-        .ok()
-        .and_then(|rows| rows.into_iter().next());
-
-    if let Some(row) = existing {
-        let meta: SchemaMeta = row.into();
-        if meta.embed_model != embed_model || meta.embed_dim != embed_dim {
-            return Err(UrielError::EmbeddingMismatch {
-                expected_model: meta.embed_model,
-                expected_dim: meta.embed_dim,
-                actual_model: embed_model.to_owned(),
-                actual_dim: embed_dim,
-            });
-        }
-        if meta.version > SCHEMA_VERSION {
-            return Err(UrielError::SchemaMismatch {
-                database: meta.version,
-                expected: SCHEMA_VERSION,
-            });
-        }
+    if let Some(meta) = existing {
+        verify_embedding_and_version(&meta, embed_model, embed_dim)?;
         if meta.version < SCHEMA_VERSION {
             apply_migrations(db, meta.version, embed_model, embed_dim).await?;
             return write_schema_meta(db, embed_model, embed_dim).await;
@@ -58,6 +34,49 @@ pub async fn ensure_schema(
 
     apply_migrations(db, 0, embed_model, embed_dim).await?;
     write_schema_meta(db, embed_model, embed_dim).await
+}
+
+async fn read_schema_meta(db: &Surreal<Any>) -> Result<Option<SchemaMeta>> {
+    let mut response = db
+        .query("SELECT version, embed_model, embed_dim, applied_at FROM $id")
+        .bind(("id", rid("schema_meta", "current")))
+        .await
+        .map_err(|e| UrielError::Storage(format!("failed querying schema_meta: {e}")))?;
+    match response.take::<Vec<SchemaMetaRow>>(0) {
+        Ok(rows) => Ok(rows.into_iter().next().map(Into::into)),
+        Err(error) => {
+            let message = error.to_string();
+            if message.contains("schema_meta") && message.contains("does not exist") {
+                Ok(None)
+            } else {
+                Err(UrielError::Storage(format!(
+                    "failed decoding schema_meta: {error}"
+                )))
+            }
+        }
+    }
+}
+
+fn verify_embedding_and_version(
+    meta: &SchemaMeta,
+    embed_model: &str,
+    embed_dim: usize,
+) -> Result<()> {
+    if meta.embed_model != embed_model || meta.embed_dim != embed_dim {
+        return Err(UrielError::EmbeddingMismatch {
+            expected_model: meta.embed_model.clone(),
+            expected_dim: meta.embed_dim,
+            actual_model: embed_model.to_owned(),
+            actual_dim: embed_dim,
+        });
+    }
+    if meta.version > SCHEMA_VERSION {
+        return Err(UrielError::SchemaMismatch {
+            database: meta.version,
+            expected: SCHEMA_VERSION,
+        });
+    }
+    Ok(())
 }
 
 async fn apply_migrations(
@@ -142,6 +161,7 @@ async fn write_schema_meta_at(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::Utc;
 
     #[test]
     fn bundled_schema_uses_the_requested_embedding_dimension() {
@@ -150,5 +170,21 @@ mod tests {
 
         assert!(sql.contains("HNSW DIMENSION 1024"));
         assert!(!sql.contains("{{EMBED_DIM}}"));
+    }
+
+    #[test]
+    fn verifies_embedding_before_schema_version() {
+        let meta = SchemaMeta {
+            version: SCHEMA_VERSION,
+            embed_model: "model-a".into(),
+            embed_dim: 768,
+            applied_at: Utc::now(),
+        };
+
+        assert!(matches!(
+            verify_embedding_and_version(&meta, "model-b", 768),
+            Err(UrielError::EmbeddingMismatch { .. })
+        ));
+        assert!(verify_embedding_and_version(&meta, "model-a", 768).is_ok());
     }
 }
