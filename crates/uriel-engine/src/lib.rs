@@ -9,6 +9,6 @@ pub use consensus::{VoteTally, evaluate_consensus};
 pub use discussion::{DiscussionRoom, MessageDraft};
 pub use graph::{
     CheckpointStore, GraphBuilder, GraphCheckpoint, GraphNode, GraphRoute, GraphRouter, GraphRun,
-    InMemoryCheckpointStore, StateGraph,
+    GraphStatus, InMemoryCheckpointStore, StateGraph,
 };
 pub use thinking::ThinkingSession;

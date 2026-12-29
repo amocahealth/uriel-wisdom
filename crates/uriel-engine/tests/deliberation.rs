@@ -4,9 +4,9 @@ use std::sync::Arc;
 
 use serde_json::json;
 use uriel_core::{
-    ConsensusPolicy, DecisionStatus, EmbeddingProvider, MemoryStore, MessageKind, NewAgent, NewRelation,
-    NewRoom, NodeRef, ParticipantRole, RelationKind, RoomPhase, ThoughtKind, TurnPolicy,
-    UrielEvent, Visibility, VoteStance,
+    ConsensusPolicy, DecisionStatus, EmbeddingProvider, MemoryStore, MessageKind, NewAgent,
+    NewRelation, NewRoom, NodeRef, ParticipantRole, RelationKind, RoomPhase, ThoughtKind,
+    TurnPolicy, UrielEvent, Visibility, VoteStance,
 };
 use uriel_engine::{DiscussionRoom, MessageDraft, ThinkingSession, VoteTally};
 use uriel_providers::DeterministicEmbedder;
