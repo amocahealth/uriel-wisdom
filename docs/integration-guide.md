@@ -1,0 +1,53 @@
+# Integration Guide
+
+This guide explains how to compose Uriel's workspace crates into an application. It describes the integration flow and links to the implementation and tests rather than duplicating source examples.
+
+Uriel is a library, not an agent runtime. Your application remains responsible for creating agents, invoking models, scheduling work, authenticating users, and deciding when to ask agents to think or speak.
+
+## Choose the crates
+
+| Crate | Use it for | Reference |
+|---|---|---|
+| `uriel-core` | Domain types, IDs, async traits, recall requests, scoring, and token budgets | [`lib.rs`](../crates/uriel-core/src/lib.rs), [`traits.rs`](../crates/uriel-core/src/traits.rs) |
+| `uriel-engine` | Private thinking sessions, discussion rooms, and consensus evaluation | [`lib.rs`](../crates/uriel-engine/src/lib.rs), [`thinking.rs`](../crates/uriel-engine/src/thinking.rs), [`discussion.rs`](../crates/uriel-engine/src/discussion.rs) |
+| `uriel-providers` | Deterministic/offline providers and optional FastEmbed implementation | [`lib.rs`](../crates/uriel-providers/src/lib.rs), [`fallback.rs`](../crates/uriel-providers/src/fallback.rs) |
+| `uriel-surreal` | SurrealDB-backed `MemoryStore`, schema migration, and embedded event bus | [`lib.rs`](../crates/uriel-surreal/src/lib.rs), [`store.rs`](../crates/uriel-surreal/src/store.rs), [`events.rs`](../crates/uriel-surreal/src/events.rs) |
+
+Workspace dependencies and feature declarations are in the [root manifest](../Cargo.toml) and the crate [manifests](../crates/uriel-core/Cargo.toml).
+
+## Typical application flow
+
+1. **Select the storage mode.** Use `mem://` while testing, `surrealkv://` for a single-process persistent application, or `ws://` when connecting to a SurrealDB server. See the [deployment and security guide](./deployment-and-security.md).
+2. **Choose an embedder.** The deterministic embedder is available without model downloads. Enable `local-fastembed` for the optional ONNX-based provider. Keep the provider's model ID and vector dimension consistent with the database's schema metadata.
+3. **Create and register agents.** Use `MemoryStore` operations to persist agent records and create a room with its goal, visibility, turn policy, and consensus policy.
+4. **Keep private work private until ready.** Use `ThinkingSession` to record agent-scoped thoughts; promote selected thoughts to a room when they are ready to become shared discussion.
+5. **Coordinate the discussion.** Use `DiscussionRoom` to join participants, advance phases, post messages, link relations, propose decisions, and record votes.
+6. **Evaluate consensus.** Use `VoteTally` and `evaluate_consensus` to apply the room's chosen policy. The application decides when to collect votes and when to resolve a decision.
+7. **Recall knowledge.** Call the `MemoryStore` recall and graph/contradiction APIs with a caller-provided `AgentContext`. The application should establish that context from trusted identity and membership data; it is not authentication by itself.
+8. **Subscribe to events if useful.** `BroadcastEventBus` supports in-process event consumers. It is transient and bounded, so consumers should not treat it as a durable queue or audit log.
+
+## End-to-end reference
+
+The [deliberation integration test](../crates/uriel-engine/tests/deliberation.rs) is the maintained executable reference for registration, room creation, private thought promotion, discussion, evidence relations, voting, consensus, and event checks.
+
+The [SurrealDB integration tests](../crates/uriel-surreal/tests/mem_integration.rs) show the in-memory store setup, schema checks, recall, and scope-related behavior. Prefer these references over copying sample code into documentation.
+
+## Provider and storage choices
+
+- **Offline and tests:** `DeterministicEmbedder`, `RuleBasedReasoner`, and `HeuristicDecisionProvider` need no credentials or model downloads.
+- **Local semantic embeddings:** enable the `local-fastembed` feature. FastEmbed may download model assets when initialized; plan for network access and local disk usage during setup.
+- **Hosted providers:** implement `EmbeddingProvider`, `LlmProvider`, or `DecisionProvider` in the host application or a separate crate. No hosted provider implementation is bundled in the current workspace.
+- **Persistent embedded storage:** enable `kv-surrealkv`; use one owning process per database path.
+- **Remote SurrealDB:** enable `protocol-ws` and configure a server URI and credentials through `ConnectConfig`.
+
+The current database schema binds a database to an embedding model ID and dimension. Changing either requires a compatible database or a deliberate migration/re-embedding process; the workspace does not yet include a re-embedding utility.
+
+## Current boundaries
+
+- No MCP server, CLI, web UI, scheduler, or hosted control plane is included.
+- No complete application authentication or tenant authorization layer is included.
+- The engine coordinates domain operations but does not invoke external LLMs or run agent loops for you.
+- `ContextBudget` and `ContextPacket` are available, but a full context-building orchestrator is planned rather than implemented.
+- Event delivery is not durable and does not provide replay.
+
+See the [README feature roadmap](../README.md#product-direction-and-feature-roadmap) for planned capabilities and the [architecture document](./architecture.md) for design rationale.

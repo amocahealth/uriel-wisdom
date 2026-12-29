@@ -146,7 +146,12 @@ flowchart LR
 | [`uriel-providers`](./crates/uriel-providers) | Deterministic embeddings, offline reasoning, conflict heuristics, and optional local FastEmbed |
 | [`uriel-surreal`](./crates/uriel-surreal) | SurrealDB 4.x storage, migrations, event transport, and hybrid recall |
 
-See [Architecture](./docs/architecture.md) for the full data model, memory taxonomy, retrieval design, and implementation roadmap.
+See [Architecture](./docs/architecture.md) for the data model, memory taxonomy, retrieval design, and implementation roadmap. It distinguishes current behavior from proposed work and links to the maintained schema and source files.
+
+### Additional guides
+
+- [Integration guide](./docs/integration-guide.md) — how to compose the crates, use the implemented orchestration APIs, and choose providers.
+- [Deployment and security](./docs/deployment-and-security.md) — storage modes, local SurrealDB setup, embedding compatibility, and security boundaries.
 
 ## Quick start
 
@@ -344,7 +349,9 @@ The roadmap above targets complementary integration rather than replacing these 
 ├── deploy/
 │   └── docker-compose.yml
 ├── docs/
-│   └── architecture.md
+│   ├── architecture.md
+│   ├── deployment-and-security.md
+│   └── integration-guide.md
 ├── schema/
 │   └── 0001_init.surql
 ├── Cargo.toml

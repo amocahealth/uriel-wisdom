@@ -14,19 +14,19 @@
 ### 1.1 Goals
 1. **Separate private thinking from shared discussion.** Agents think privately (scratchpad/hypothesis traces), selectively publish proposals or critiques into shared discussion rooms, and distill lasting knowledge into scoped long-term memory.
 2. **Model beliefs, agreement, and conflict explicitly.** Use typed graph edges (`supports`, `contradicts`, `refines`, `depends_on`, `derived_from`, `supersedes`, `voted_on`) so agents reason over *why* something is believed and preserve dissent instead of flattening everything into a linear chat log.
-3. **Use SurrealDB as a single unified memory substrate.** Combine document storage, typed graph relations, HNSW vector search, BM25 full-text search, Reciprocal Rank Fusion (`search::rrf`), bi-temporal validity, and transactional `LIVE SELECT` notifications in one engine.
-4. **Maximize local embedding quality for this machine, with Gemini as the default remote provider.** Run strong CPU-optimized local embeddings (`fastembed` v8 ONNX / `candle`) tuned for a 6C/12T AVX2 CPU with 38 GiB RAM, switch cleanly to Gemini (`GEMINI_API_KEY`) for remote reasoning/embeddings/calibrated conflict detection, and retain deterministic zero-download fallbacks for instant CI/unit tests.
-5. **Expose Uriel first through MCP (`uriel-mcp`).** Let external agents (Claude, Gemini, Codex, custom loops) join shared rooms, record thoughts, debate, vote, and perform hybrid recall natively via Model Context Protocol (stdio or Streamable HTTP).
-6. **Run identically across embedded and server modes.** Same core API and test suite run against:
+3. **Use SurrealDB as the initial memory substrate.** The adapter provides typed records, graph relations, hybrid recall, schema metadata checks, and an embedded event bus; richer temporal policies and a remote `LIVE SELECT` event stream remain future work.
+4. **Keep providers pluggable and offline-friendly.** The workspace includes deterministic fallbacks and optional local FastEmbed support. Hosted LLM, embedding, and decision integrations can be added behind the provider traits without coupling the core domain to a vendor.
+5. **Integrate with agent runtimes rather than replace them.** Uriel is a memory and deliberation layer; MCP is one proposed external interface, not a current server or a prerequisite for using the Rust crates.
+6. **Support multiple storage connection modes.** The adapter exposes configuration for:
    - `mem://` (ephemeral in-memory, fast unit/integration tests)
-   - `surrealkv://path` (native Rust persistent embedded engine — note RocksDB/`kv-rocksdb` was removed in SurrealDB 4.0)
-   - `ws://host:port` (Docker Compose SurrealDB v4 server for multi-process agents)
+   - `surrealkv://path` (persistent embedded storage, when enabled)
+   - `ws://host:port` (remote SurrealDB, when the WebSocket protocol feature is enabled)
 
 ### 1.2 Non-Goals (for v1)
 - Shipping a web UI, desktop app, or hosted SaaS control plane.
-- Replacing agent execution loops. Uriel is the **memory, deliberation state, and shared-cognition layer** that agent loops plug into (directly in Rust or via MCP).
+- Replacing agent execution loops. Uriel is the **memory and deliberation layer** that agent loops integrate with directly through Rust APIs or, potentially, an external protocol adapter.
 - Multi-region clustered consensus (Community Edition `LIVE SELECT` is single-node; distributed live queries are an Enterprise feature).
-- Building a custom REST/GraphQL API before `uriel-mcp` is complete (MCP takes priority).
+- Shipping a REST/GraphQL API or agent runtime as part of the current workspace.
 
 ### 1.3 Core Principles
 - **Provenance over overwrite:** Never silently mutate or erase an accepted decision or disputed belief. Append a new record and connect it with `supersedes` or `contradicts`.
@@ -36,17 +36,15 @@
 
 ---
 
-## 2. Target Machine & Toolchain Baseline
+## 2. Runtime & Deployment Assumptions
 
-Inspected environment for `study-rattle`:
+- **Rust:** Edition 2024, using the beta toolchain pinned in [`rust-toolchain.toml`](../rust-toolchain.toml).
+- **Database:** SurrealDB 4.x through the `surrealdb` crate.
+- **Default development mode:** `mem://` via the adapter's default `kv-mem` feature.
+- **Optional modes:** persistent SurrealKV and WebSocket protocol support are opt-in crate features.
+- **Embeddings:** deterministic Blake3 feature hashing is available without model downloads; local FastEmbed requires the `local-fastembed` feature and model assets.
 
-| Component | Detected Value | Implication for Uriel |
-|---|---|---|
-| **CPU** | AMD Ryzen 5 7530U (Zen 3, 6 cores / 12 threads, `avx2`, `fma`, `f16c`; no AVX-512) | ONNX CPU INT8/FP32 with AVX2 performs well for dense retrieval models up to ~0.6B params; avoid GPU-only deps. |
-| **GPU** | Integrated AMD Radeon (Barcelo), no discrete GPU | Default to CPU inference (`fastembed` ONNX / `candle` CPU) locally; offload heavy synthesis to Gemini. |
-| **RAM** | **38 GiB total** (~34 GiB available) | Abundant memory for full-precision/quantized large embedding models **plus** resident SurrealKV HNSW graphs. |
-| **Disk** | NVMe SSD (146 GiB free) | Comfortable headroom for cached Hugging Face / ONNX models and local SurrealKV databases. |
-| **Rust** | `beta` (active) & `1.99.0` installed | Target **`nightly`** via `rust-toolchain.toml` (run `rustup toolchain install nightly` before M0 build). |
+No specific CPU, GPU, memory size, or embedding throughput is assumed as a project-wide baseline. Model selection and performance should be evaluated on the target deployment hardware.
 
 ---
 
@@ -55,11 +53,11 @@ Inspected environment for `study-rattle`:
 ```mermaid
 flowchart TB
     subgraph Agents["AI Agent Runtimes"]
-        EXT["External Agents via MCP<br/>(Claude / Gemini / Codex)"]
+        EXT["External Agents"]
         INT["In-Process Rust Agents<br/>(CLI / Custom Loops)"]
     end
 
-    subgraph MCP["uriel-mcp (Priority Server — rmcp v3.17)"]
+    subgraph MCP["Potential MCP adapter (planned)"]
         STDIO["stdio Transport<br/>(local single-host)"]
         HTTP["Streamable HTTP Transport<br/>(shared multi-agent host)"]
         TOOLS["MCP Tools + Resources + Prompts"]
@@ -68,8 +66,8 @@ flowchart TB
     subgraph Engine["uriel-engine (Orchestration Layer)"]
         TS["ThinkingSession<br/>(private scratchpad)"]
         DR["DiscussionRoom<br/>(turns, phases, voting)"]
-        CB["ContextBuilder<br/>(budgeted prompt assembly)"]
-        CW["ConsolidationWorker<br/>(distill, dedupe, decay)"]
+        CB["Context assembly<br/>(planned)"]
+        CW["Memory consolidation<br/>(planned)"]
     end
 
     subgraph Core["uriel-core (Contracts & Pure Logic)"]
@@ -79,22 +77,31 @@ flowchart TB
     end
 
     subgraph Providers["uriel-providers"]
-        LOCAL["Local Embeddings (Maximized)<br/>mxbai-embed-large-v1 / bge-large<br/>Qwen3-Embedding-0.6B / 4B<br/>+ Deterministic Fallback"]
-        GEMINI["Gemini (Default Remote)<br/>gemini-embedding-2<br/>gemini-4-hydrogen / carbon<br/>gemini-decision-1"]
+        LOCAL["Deterministic fallback<br/>Optional local FastEmbed"]
+        GEMINI["Hosted providers<br/>(future implementations)"]
     end
 
     subgraph Store["uriel-surreal (SurrealDB 4.x Adapter)"]
         SDB["SurrealClient<br/>(mem:// | surrealkv:// | ws://)"]
-        LIVE["EventBridge<br/>(LIVE SELECT + broadcast)"]
+        LIVE["In-process broadcast<br/>LIVE SELECT SQL helpers"]
         MIG["Schema Migrations<br/>(.surql + schema_meta guard)"]
     end
 
     DB[("SurrealDB 4.x<br/>Docs + Graph + HNSW + BM25")]
 
-    EXT --> STDIO & HTTP --> TOOLS --> TS & DR & CB & CW
-    INT --> TS & DR & CB
-    TS & DR & CB & CW --> TRAITS
-    TS & DR & CB & CW --> SCORE
+    EXT -. optional adapter .-> STDIO
+    EXT -. optional adapter .-> HTTP
+    STDIO --> TOOLS
+    HTTP --> TOOLS
+    TOOLS --> TS & DR
+    INT --> TS & DR
+    TS -. planned .-> CB
+    DR -. planned .-> CB
+    DR -. planned .-> CW
+    CB -. planned .-> SCORE
+    CW -. planned .-> TRAITS
+    TS & DR --> TRAITS
+    TS & DR --> SCORE
     Providers -.implements.-> TRAITS
     Store -.implements.-> TRAITS
     SDB --> DB
@@ -165,55 +172,26 @@ The schema migration defines the embedding contract metadata, uniqueness and ord
 
 ---
 
-## 5. Embedding & AI Provider Strategy (Tuned for This Host + Gemini)
+## 5. Embedding & Provider Strategy
 
-### 5.1 Maximized Local Embedding Tiers (Ryzen 5 7530U · 12 Threads · AVX2 · 38 GiB RAM)
+The current provider crate offers a deterministic, download-free embedder and optional local FastEmbed support. `FastEmbedProvider::mxbai_large_default()` selects `mixedbread-ai/mxbai-embed-large-v1` with 1024 dimensions; applications can also construct a provider with another FastEmbed model. See [`uriel-providers`](../crates/uriel-providers/src/lib.rs) and its [FastEmbed implementation](../crates/uriel-providers/src/local_fastembed.rs).
 
-Because this machine has **38 GiB RAM** and **6C/12T AVX2 CPU** (no discrete GPU), we can skip tiny 384-dim models as the primary local choice and run **1024-dim** (and optionally **2560-dim** async) embeddings locally with zero API cost:
+`LlmProvider` and `DecisionProvider` define extension points, but the workspace does not currently include a hosted LLM, embedding, or conflict-classification provider. Applications supply their own implementation and manage credentials/network access outside `uriel-core`.
 
-| Profile | Model | Backend / Crate | Dim | Approx. RAM | CPU Speed (6C/12T AVX2) | Best Use |
-|---|---|---|---|---|---|---|
-| **`local-default`** *(recommended)* | `mixedbread-ai/mxbai-embed-large-v1` (or `BAAI/bge-large-en-v1.5`) | `fastembed` v8 (ONNX CPU, FP32 or INT8 `Q`) | **1024** | ~0.4–1.3 GiB | Fast (~tens of ms/msg) | Primary interactive local embedding for `uriel-mcp` & rooms |
-| **`local-multilingual`** | `Qwen/Qwen3-Embedding-0.6B` | `fastembed` v8 (`qwen3` feature, `candle` CPU) | **1024** | ~1.2–2.4 GiB | Moderate | Strong multilingual + code/reasoning retrieval |
-| **`local-max`** *(high RAM, offline batch)* | `Qwen/Qwen3-Embedding-4B` | `fastembed` v8 (`qwen3` feature, `candle` CPU) | **2560** | ~8–10 GiB (fits easily in 38 GiB) | Slow per-query on CPU | Maximum local semantic fidelity for offline consolidation / deep archival |
-| **`local-hash`** *(zero download)* | `DeterministicEmbedder` | Pure Rust (Blake3 feature-hashing, L2-norm) | **1024** (configurable) | <1 MiB | <0.1 ms | CI, unit tests, offline smoke checks |
-
-*Optimization guidance for Ryzen 5 7530U:*
-- Configure ONNX Runtime intra-op threads to **6** (physical Zen 3 cores, avoiding SMT contention for matrix multiplications), inter-op to **1**.
-- Batch writes during consolidation (e.g., batch size `16–32`) instead of embedding one sentence at a time.
-- With 34 GiB free RAM, keep HNSW graphs warm in memory and prefer generous recall parameters (`EF = 128–200`).
-- **One embedding model per DB/namespace:** Switching between `local-default`, `local-multilingual`, `local-max`, or `gemini` uses a separate SurrealDB namespace/database (or explicit re-embed migration), enforced by `schema_meta`.
-
-### 5.2 Default Remote Provider: Google Gemini (`provider-gemini`)
-
-When `GEMINI_API_KEY` is configured (or explicitly selected in config), Uriel defaults to the current Gemini API lineup:
-
-| Role | Gemini Model | API / Endpoint | Key Properties |
-|---|---|---|---|
-| **Embeddings (`EmbeddingProvider`)** | `gemini-embedding-2` | `POST /v1beta/models/gemini-embedding-2:embedContent` & `:batchEmbedContents` | 8,192-token input limit; flexible output dimension `128–3072` (recommended **`1536`** or **`3072`** for remote DBs, or `1024` if matching a 1024-dim HNSW schema — *note: still incompatible with `gemini-embedding-001` and local models*). |
-| **Default Reasoning & Extraction (`LlmProvider`)** | `gemini-4-hydrogen` | Interactions API (`POST /v1beta/interactions`) with JSON Schema `response_format` | Fast agentic execution, 1M context window, substantially lower hallucination rate (>5× fewer fabricated claims vs `gemini-3.8-flash`). |
-| **Deep Synthesis / Arbitration (optional)** | `gemini-4-carbon` | Interactions API | Configurable override for final `synthesis`, cross-room meta-reflection, or tie-breaking high-severity conflicts. |
-| **Calibrated Conflict & Gate Checks (`DecisionProvider`)** | `gemini-decision-1` | Decisions API | Calibrated probabilities (yes/no, choice, score) with **0 output tokens** (up to 1,000 questions/request) — ideal for `check_conflict()` and `should_consolidate()`. |
-
-> **Security:** Read `GEMINI_API_KEY` only from the environment or secret manager; never log or persist keys inside SurrealDB records or config files committed to git.
-
-### 5.3 Strict Embedding Space Guard (`schema_meta`)
-On startup, `uriel-surreal` checks `schema_meta`:
-- Empty → apply `schema/0001_init.surql` substituting `{{EMBED_DIM}}` and write `{ version, embed_model, embed_dim }`.
-- Match (`embed_model` **and** `embed_dim` match active provider) → proceed.
-- Mismatch → **fail fast** with an actionable error (suggesting either selecting the matching provider, targeting a separate DB/namespace, or running an explicit re-embed command).
+The storage adapter records and verifies both embedding model ID and dimension at connection time. Mismatches fail rather than mixing incompatible vectors; the migration and compatibility behavior is in [`migrate.rs`](../crates/uriel-surreal/src/migrate.rs). There is no built-in re-embedding utility yet.
 
 ---
 
 ## 6. Access Control, Isolation & Epistemic Hygiene
 
 ### 6.1 Visibility Tiers
-Every retrieval and mutation accepts an `AgentContext { agent_id, active_rooms, roles }`:
+
+The domain includes an `AgentContext` with an agent ID, active room IDs, and roles. Recall and contradiction queries use this context to apply scope-aware filtering. Intended visibility semantics are:
 - **`private`**: Readable/writable only when `owner == agent_id` (or `author == agent_id` for `thought`).
 - **`room`**: Readable only by agents with an active `participates_in` edge to `room`.
 - **`shared`**: Readable across all agents in the current SurrealDB namespace/database; write/supersede preserves original `author` and requires provenance.
 
-In **embedded mode** (`mem://`, `surrealkv://`), `uriel-surreal` enforces these filters via parameterized SurrealQL clauses. In **remote multi-process server mode** (`ws://`), optional SurrealDB `DEFINE ACCESS` + table `PERMISSIONS` policies can mirror the same rules for untrusted external agents.
+`AgentContext` is caller-supplied application data, not an authenticated principal. The current workspace does not provide a complete authentication or authorization boundary; do not expose it directly to untrusted clients without adding and testing host-level authorization and database permissions.
 
 ### 6.2 Promotion Flow (Private Thought → Shared Discourse → Long-Term Memory)
 ```text
@@ -228,9 +206,9 @@ memory (room | shared) ──[derived_from: consolidation | synthesis]──► 
 ```
 
 ### 6.3 Guardrails Against Echo Chambers & Memory Poisoning
-1. **Dissent preservation:** `contradicts` edges are never dropped during consolidation; unresolved high-severity contradictions are actively surfaced in `ContextBuilder` alongside the dominant belief.
-2. **Confidence calibration:** Self-reported confidence starts capped (e.g., `<= 0.8` for uncorroborated `thought`) and increases only with independent corroboration (`supports` from distinct agents) or accepted `decision` votes.
-3. **Deduplication without flattening:** Identical `content_hash` values merge access/corroboration counts instead of inflating recall with N copies of one agent's repetition.
+1. **Dissent preservation:** Future consolidation should retain `contradicts` links and surface unresolved conflicts alongside relevant memories.
+2. **Confidence calibration:** `ThinkingSession` caps confidence on newly recorded private thoughts; stronger corroboration-based calibration remains future work.
+3. **Deduplication without flattening:** Consolidation should avoid treating repeated copies of one assertion as independent evidence.
 
 ---
 
@@ -248,7 +226,7 @@ flowchart LR
     RR --> GX["5. 1-2 Hop Graph Expansion<br/>+ Contradiction Surfacing<br/>+ Token Budgeting"]
 ```
 
-### 7.2 SurrealQL Hybrid Recall Skeleton
+### 7.2 Hybrid Recall Implementation
 Recall combines lexical and vector candidate lists, filters by scope and validity, fuses ranks, and applies cognitive scoring. The maintained SurrealQL queries and scoring flow are implemented in [`uriel-surreal`](../crates/uriel-surreal/src/store.rs) and [`uriel-core`](../crates/uriel-core/src/scoring.rs); use those files as the source of truth rather than copying query text into this design document.
 
 ### 7.3 Composite Cognitive Reranking
@@ -263,7 +241,7 @@ score = w_rrf        * norm(rrf_score)
 Defaults: `w_rrf = 0.40`, `w_recency = 0.15`, `w_importance = 0.15`, `w_confidence = 0.15`, `w_graph = 0.15`, `w_contra = 0.10`, `lambda_decay = 0.002` (~14-day half-life).
 
 ### 7.4 Token-Budgeted Context Assembly
-`ContextBuilder` packs a `ContextPacket` within `max_tokens` using proportional slots (unused budget reallocates greedily):
+The core crate currently provides `ContextBudget`, slot allocation, and a `ContextPacket` type. A higher-level `ContextBuilder` that gathers and packs all of these sources is planned, not implemented. The proposed allocation uses these slots:
 
 | Slot | Default Share | Contents |
 |---|---|---|
@@ -273,7 +251,7 @@ Defaults: `w_rrf = 0.40`, `w_recency = 0.15`, `w_importance = 0.15`, `w_confiden
 | **Open Conflicts & Questions** | 10% | Unresolved `contradicts` pairs + unanswered `question` messages |
 | **Private Scratchpad** | 10% | Caller agent's recent `thought` trace for continuity |
 
-Read-side telemetry (`access_count`, `last_accessed`) flushes asynchronously in batches so retrieval latency stays low.
+These percentages match the current `ContextBudget` defaults. Automated source gathering and read-side telemetry batching remain design proposals.
 
 ---
 
@@ -297,80 +275,61 @@ stateDiagram-v2
 ```
 
 ### 8.2 Turn-Taking Policies
+
+The domain model stores the selected `TurnPolicy`, but the engine does not yet enforce a full round-robin or active-speaker scheduler. The following behaviors are design targets:
+
 - **`free_form`:** Any participant posts at any time; strictly ordered by transactional `seq`.
 - **`round_robin`:** Join-order turns enforced via `active_speaker`.
 - **`moderated`:** Only `moderator` advances phases or grants `active_speaker`.
 - **`phase_gated` (default):** Parallel private thinking in `divergent` → proposals in `pitch` → critiques & epistemic edges in `debate` → `synthesis` → `voted_on` stances in `consensus`.
 
-### 8.3 Real-Time Event Bus (`LIVE SELECT` + Local Broadcast)
-- **Remote (`ws://`):** SurrealDB table-level `LIVE SELECT * FROM message WHERE room = $room` (plus `decision` and `voted_on`). Fires strictly on transaction commit (4.0+). Cleaned up with `KILL $query_id` on shutdown.
-- **Embedded (`mem://`, `surrealkv://`):** `tokio::sync::broadcast` emitted strictly *after* transaction commit behind the same `EventBus` trait.
+### 8.3 Events
+
+- **Embedded:** `BroadcastEventBus` provides in-process room subscriptions. The engine publishes events after successful storage operations.
+- **WebSocket:** The adapter includes `LIVE SELECT` and `KILL` statement builders, but does not yet implement a remote live-query event stream.
+- **Delivery:** The embedded broadcast channel is transient and bounded; it is not a durable event log and does not provide replay after a consumer disconnects.
 
 ### 8.4 Concurrency & Idempotency
-- Monotonic `room.seq` allocated inside one transaction (`UPDATE $room SET next_seq += 1 RETURN AFTER` + `CREATE message`).
-- Optimistic updates on `room.phase` and `decision.version` return typed `ConflictError`.
-- Optional caller `idempotency_key` prevents duplicate turns on retry.
+- Message sequence numbers are allocated by the storage adapter, and room phase changes validate the expected phase before transition.
+- `NewMessage` includes an optional `idempotency_key`, but duplicate suppression on that key is not currently implemented by the adapter.
+- Retry and conflict behavior should be covered by integration tests before relying on it in a multi-writer deployment.
 
 ---
 
-## 9. Memory Consolidation & Lifecycle
+## 9. Proposed Memory Consolidation & Lifecycle
 
-1. **Triggers:** Room `closed`, message/token threshold (e.g., 20 messages), explicit `consolidate_room`, or idle sweep.
-2. **Segment:** Load messages since last checkpoint.
-3. **Extract candidates:**
-   - *Gemini (`gemini-4-hydrogen`):* Structured JSON extraction of atomic facts, procedural lessons, open questions, and explicit conflict pairs.
-   - *Offline fallback (`RuleBasedReasoner`):* Promotes accepted `decision` records, high-confidence `synthesis` messages, and tagged items (`#remember`, `#fact`, `#lesson`).
-4. **Embed:** Batch-embed using active `EmbeddingProvider` (local or Gemini).
-5. **Deduplicate & Conflict-Check:**
-   - Exact `content_hash` → merge corroboration/importance.
-   - Cosine ≥ `0.92` → link `refines` or `supersedes`.
-   - Moderate similarity (e.g., `0.72–0.92`) → call `DecisionProvider::check_conflict` (`gemini-decision-1` calibrated yes/no probability when online, heuristic negation check offline) → add `contradicts` edge if positive.
-6. **Link Lineage:** Create `derived_from` and `mentions` edges.
-7. **Decay & Soft Archival:** Low-importance episodic items unaccessed past TTL get `valid_until = time::now()` (hidden from default recall, kept for audit). Accepted decisions and high-importance procedural items are exempt.
+The workspace provides `LlmProvider::extract_memories` and an offline `RuleBasedReasoner` that can select memory candidates from a transcript. It does not yet include a consolidation worker that orchestrates extraction, deduplication, conflict assessment, embedding, lineage, and archival.
+
+A future worker could follow these stages:
+
+1. Select a room transcript or other bounded source segment.
+2. Extract candidate memories through the configured `LlmProvider`.
+3. Review candidates for duplicate content, provenance, validity, and potential contradiction.
+4. Embed accepted candidates and persist them through `MemoryStore`.
+5. Link each memory to its source records and preserve superseded or conflicting knowledge instead of silently overwriting it.
+6. Apply any expiry or archival policy explicitly and make it observable to the caller.
 
 ---
 
-## 10. Priority External Interface: MCP Server (`uriel-mcp`)
+## 10. Proposed External Interface: MCP
 
-Built with the official Rust MCP SDK **`rmcp` (`v3.17`)** (`server`, `macros`, `transport-io`, `transport-streamable-http-server`).
+No MCP server crate is currently included in the workspace. This section is a candidate interface sketch, not a description of available tools, resources, or transports.
 
 ### 10.1 Transports & Multi-Agent Topology
-- **Stdio (`transport-io`):** Launched by a single MCP host (e.g., Claude Desktop, Gemini CLI, Codex). Reads `URIEL_AGENT_ID`, `URIEL_DB_URI` (typically `ws://127.0.0.1:8000` so multiple stdio servers share one SurrealDB server), and optional `GEMINI_API_KEY`.
-- **Streamable HTTP (`transport-streamable-http-server`):** Single long-running `uriel-mcp` process backing multiple external agents simultaneously over HTTP/SSE, able to run directly over embedded `surrealkv://` (single lock owner) or remote `ws://`. Identifies caller via `X-Uriel-Agent-Id` header or explicit `agent_id` tool arg.
+- **Stdio:** A possible local integration for a single MCP host process.
+- **Streamable HTTP:** A possible shared service transport. It would require authenticated identity mapping and authorization checks; caller-supplied agent IDs alone must not be trusted.
 
-### 10.2 MCP Tools
+### 10.2 Candidate Tools
 
-| Tool | Purpose | Visibility / Side Effect |
+| Capability | Purpose |
 |---|---|---|
-| `uriel_register_agent` | Register or update an agent identity, role, and capabilities | Writes `agent` |
-| `uriel_create_room` | Create a shared discussion room with goal, turn policy, and consensus policy | Writes `room` + `participates_in` |
-| `uriel_join_room` | Join an existing room with a role (`contributor`, `critic`, `moderator`, `observer`) | Writes `participates_in` |
-| `uriel_think` | Record a private thought (`hypothesis`, `critique`, `plan`, `reflection`, etc.) | Writes `thought` (`private`) |
-| `uriel_promote_thought` | Publish a private thought into a room as a typed `message` with `derived_from` | Writes `message` + edge |
-| `uriel_post_message` | Post a `statement`, `proposal`, `rebuttal`, `synthesis`, `question`, or `evidence` | Writes `message` + atomic `seq` |
-| `uriel_link_relation` | Add `supports`, `contradicts`, `refines`, `depends_on`, or `replies_to` edge | Writes graph edge |
-| `uriel_transition_phase` | Advance room lifecycle phase with optimistic concurrency check | Updates `room.phase` |
-| `uriel_propose_decision` | Propose a crystallized room decision | Writes `decision` (`proposed`) |
-| `uriel_vote` | Cast `support` / `oppose` / `abstain` / `conditional` stance with rationale | Writes `voted_on` |
-| `uriel_resolve_decision` | Finalize decision status (`accepted` / `rejected` / `superseded`) per policy | Updates `decision` |
-| `uriel_remember` | Store an explicit long-term `memory` (`private`, `room`, or `shared`) | Writes `memory` + embedding |
-| `uriel_recall` | Hybrid HNSW + BM25 + RRF + cognitive rerank query | Read-only (async telemetry) |
-| `uriel_build_context` | Assemble a token-budgeted `ContextPacket` with active conflicts | Read-only |
-| `uriel_list_contradictions` | Fetch unresolved `contradicts` pairs visible to the caller | Read-only |
-| `uriel_consolidate_room` | Trigger consolidation/distillation for a room | Writes `memory` + `derived_from` |
+| Identity and rooms | Register agents, create rooms, and manage participant roles |
+| Thinking and discussion | Record private thoughts, promote thoughts, post messages, and link evidence |
+| Decisions | Propose decisions, record votes, and resolve outcomes |
+| Memory | Store and recall memories, inspect contradictions, and request context assembly |
+| Resources and prompts | Read scoped transcripts and decisions; offer structured proposal, critique, and synthesis templates |
 
-### 10.3 MCP Resources & Prompts
-- **Resources:**
-  - `uriel://rooms` — list active/open rooms visible to the agent
-  - `uriel://room/{id}/transcript` — ordered room dialogue (`seq ASC`)
-  - `uriel://room/{id}/decisions` — proposed and accepted decisions with vote tallies
-  - `uriel://room/{id}/conflicts` — unresolved `contradicts` pairs in the room
-  - `uriel://agent/{id}/thoughts` — caller's own private thought scratchpad (enforced owner-only)
-  - `uriel://memory/{id}` — single memory record with provenance graph summary
-- **Prompts:**
-  - `deliberate_proposal` — structures divergent thinking → pitch → evidence checks
-  - `critique_round` — guides an agent to emit grounded `supports` / `contradicts` / `refines` edges
-  - `synthesize_consensus` — reconciles proposals and surfaces preserved dissent
+Any implementation must derive caller identity from trusted transport authentication, enforce scope checks before each operation, and document which calls mutate persistent state.
 
 ---
 
@@ -381,6 +340,8 @@ Built with the official Rust MCP SDK **`rmcp` (`v3.17`)** (`server`, `macros`, `
 The current workspace membership is maintained in [`Cargo.toml`](../Cargo.toml). The implemented crate APIs are in [`uriel-core`](../crates/uriel-core/src/lib.rs), [`uriel-engine`](../crates/uriel-engine/src/lib.rs), [`uriel-providers`](../crates/uriel-providers/src/lib.rs), and [`uriel-surreal`](../crates/uriel-surreal/src/lib.rs). The schema and local database service are maintained separately in [`schema/0001_init.surql`](../schema/0001_init.surql) and [`docker-compose.yml`](../deploy/docker-compose.yml).
 
 MCP server and CLI crates shown in earlier design sketches are proposed extensions, not members of the current workspace.
+
+For practical crate composition and operational boundaries, see the [integration guide](./integration-guide.md) and [deployment and security guide](./deployment-and-security.md).
 
 ### 11.2 Core Trait Contracts
 
@@ -395,8 +356,8 @@ The current `MemoryStore`, `EmbeddingProvider`, `LlmProvider`, `DecisionProvider
 | Mode | Connection URI | Cargo Features | When to Use |
 |---|---|---|---|
 | **Ephemeral Embedded** | `mem://` | `kv-mem` | Unit & integration tests, CI |
-| **Persistent Embedded** | `surrealkv://./data/uriel.db` | `kv-surrealkv` | Single-process CLI or single `uriel-mcp` Streamable HTTP server |
-| **Persistent Server (Docker)** | `ws://127.0.0.1:8000` | `protocol-ws` | Multiple stdio MCP servers / multi-process agents sharing one DB + `LIVE SELECT` |
+| **Persistent Embedded** | `surrealkv://./data/uriel.db` | `kv-surrealkv` | A single application process owning the embedded database |
+| **Persistent Server (Docker)** | `ws://127.0.0.1:8000` | `protocol-ws` | Applications that need multiple clients or processes to connect to one SurrealDB server |
 
 The current local development service is defined in [`deploy/docker-compose.yml`](../deploy/docker-compose.yml). Its credentials are development defaults; configure secrets and network access appropriately before exposing a deployment.
 
@@ -404,12 +365,19 @@ The current local development service is defined in [`deploy/docker-compose.yml`
 
 ## 13. Testing Strategy
 
-1. **Unit tests (`uriel-core`, `uriel-providers`):** Pure tests for RRF fusion, cognitive reranking, exponential decay, token budget reallocation, `DeterministicEmbedder` determinism & L2 normalization, and `RuleBasedReasoner`.
-2. **Embedded integration tests (`mem://`):** Full lifecycle with `local-hash` (zero download) — private thoughts, promotion, epistemic edges, voting/consensus, hybrid recall, contradiction surfacing, consolidation, and supersession.
-3. **Local embedding quality & perf test (`#[ignore]` or feature-gated):** Runs `mxbai-embed-large-v1` (and optional `Qwen3-Embedding-0.6B` / `4B`) on this Ryzen 5 7530U verifying throughput, thread scaling (6 threads), and semantic recall accuracy vs. lexical fallback.
-4. **Persistence tests (`surrealkv://` + `tempfile`):** Write, drop, reopen, verify `schema_meta` rejects mismatched `embed_model` / `embed_dim`, verify graph & HNSW parity.
-5. **MCP protocol tests (`uriel-mcp`):** In-memory / stdio MCP client calling tools, reading resources, verifying private-thought isolation across two agent IDs, and testing Streamable HTTP concurrent sessions.
-6. **Concurrency & live-event tests (`mem://` + optional `#[ignore]` `ws://`):** Concurrent `post_message` gapless `seq`, optimistic `transition_phase` conflicts, commit-only `LIVE SELECT` notifications, and `KILL` on drop.
+### Implemented coverage
+
+- Unit tests cover core IDs, phase transitions, schema metadata, scoring, token-budget allocation, provider fallbacks, consensus, and room event filtering.
+- Embedded `mem://` integration tests exercise storage, recall, scope isolation, and the thinking/discussion lifecycle. See [`uriel-surreal/tests/mem_integration.rs`](../crates/uriel-surreal/tests/mem_integration.rs) and [`uriel-engine/tests/deliberation.rs`](../crates/uriel-engine/tests/deliberation.rs).
+- The full test command and optional feature builds are documented in the [README](../README.md#build-and-test).
+
+### Future coverage
+
+- Persistence and reopen tests with `kv-surrealkv`.
+- Remote WebSocket behavior and subscription lifecycle tests; current live-query support is limited to SQL builders.
+- Concurrency, retry/idempotency guarantees, and failure injection.
+- Retrieval-quality benchmarks using a versioned dataset and named embedding models.
+- MCP transport, authorization, and isolation tests if/when an MCP server is added.
 
 ---
 
