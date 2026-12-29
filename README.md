@@ -82,12 +82,27 @@ This is a proposed order of work, not a release commitment. Dates and exact scop
 
 | Phase | Status | Planned capabilities | Completion evidence |
 |---|---|---|---|
-| **Foundation** | **Implemented baseline** | Rust workspace; typed core and async traits; private thinking and room lifecycle; consensus evaluation; SurrealDB adapter and schema guard; deterministic provider; optional FastEmbed; embedded integration tests | Workspace tests cover core scoring, schema compatibility, deliberation, recall, and room isolation |
-| **MVP workflow** | **Next** | Budgeted context builder; explicit memory consolidation and supersession workflow; usable event subscription examples; MCP server with least-privilege tools/resources; runnable roundtable CLI/demo | A new developer can run an offline multi-agent lifecycle end to end; MCP clients can inspect and contribute only within configured identity/scope |
-| **Measured memory** | **After MVP** | Versioned retrieval evaluation set; hybrid-recall tuning; provenance and freshness policies; explainable recall results; deduplication and conflict review; configurable consolidation policies | CI reports retrieval and context-quality metrics against a fixed baseline; changes are judged on relevance, source traceability, and token cost |
+| **Foundation** | **Implemented baseline** | Rust workspace; typed core and async traits; private thinking and room lifecycle; consensus evaluation; state graphs; SurrealDB adapter and schema guard; deterministic provider; optional FastEmbed; embedded integration tests | Workspace tests cover graph execution, core scoring, schema compatibility, deliberation, recall, and room isolation |
+| **Workflow MVP** | **Next** | Budgeted context builder; explicit memory consolidation and supersession workflow; graph-driven room workflows; runnable roundtable CLI/demo; durable graph checkpoint adapters | A new developer can compile and resume an offline graph; a bounded room can run from private thinking through resolved decision |
+| **External integration** | **Next** | MCP server with least-privilege tools/resources; usable event subscription examples; provider retries and configuration | MCP clients inspect and contribute only within configured identity/scope; failures are observable and retryable |
+| **Measured memory** | **After integration MVP** | Versioned retrieval evaluation set; hybrid-recall tuning; provenance and freshness policies; explainable recall results; deduplication and conflict review; configurable consolidation policies | CI reports retrieval and context-quality metrics against a fixed baseline; changes are judged on relevance, source traceability, and token cost |
 | **Production readiness** | **Parallel hardening track** | Strong identity and access-control model; tenant/room isolation tests; safe schema and embedding migrations; durable event delivery option; tracing, health checks, backup/recovery guidance, and operational limits | Security tests exercise cross-scope access; migration/recovery procedures are tested; operators can diagnose failed storage, provider, and event paths |
 | **Developer ecosystem** | **Following validation** | Stable public API and crate docs; examples for existing orchestration frameworks; provider configuration and retries; optional CLI inspection and maintenance tools; compatibility and upgrade guides | Documented integrations build in CI; semver and migration policies are published; examples do not require proprietary model credentials |
 | **Differentiating extensions** | **Exploratory** | Multimodal memory; additional storage/provider adapters; richer audit and human-approval workflows; optional hosted management layer | Each extension is backed by a concrete use case and comparative evaluation; core remains usable without hosted services |
+
+### Uriel self-upgrade loop
+
+Uriel should upgrade itself as a governed engineering workflow, not by silently rewriting source code. The implementation sequence is:
+
+1. Record the repository change request as a private or room-scoped goal.
+2. Run parallel graph nodes for inspection, API impact analysis, test impact analysis, and security review.
+3. Promote selected findings into a room and require evidence-backed support or contradiction edges.
+4. Use a synthesize node to produce a bounded implementation plan.
+5. Use one implementation node per coherent surface, checkpoint the graph after each step, and run targeted tests.
+6. Route failures back to investigation or implementation nodes; stop on a cycle limit.
+7. Require human approval for source edits and git operations, then record the validated decision and memories.
+
+The room or graph must not grant a model authority to bypass tests, authorization boundaries, or the existing worktree. See [the self-upgrade workflow plan](./docs/self-upgrade-workflow.md).
 
 ### What “competitive” should mean
 
@@ -152,6 +167,7 @@ See [Architecture](./docs/architecture.md) for the data model, memory taxonomy, 
 
 - [Integration guide](./docs/integration-guide.md) — how to compose the crates, use the implemented orchestration APIs, and choose providers.
 - [Deployment and security](./docs/deployment-and-security.md) — storage modes, local SurrealDB setup, embedding compatibility, and security boundaries.
+- [Self-upgrade workflow](./docs/self-upgrade-workflow.md) — a governed graph-based plan for repository changes and measured improvements.
 
 ## Quick start
 
@@ -207,6 +223,8 @@ The `uriel-engine` graph runtime provides LangGraph-inspired workflow primitives
 - serializable execution checkpoints;
 - in-memory checkpoint storage and resume support.
 
+The graph runtime is intended to coordinate Uriel workflows. It does not replace storage, identity, or room authorization. Graph nodes should call the existing engine and store APIs only with a trusted application-owned agent context. See [self-upgrade-workflow.md](./docs/self-upgrade-workflow.md).
+
 ### Memory and retrieval
 
 The `MemoryStore` contract provides agents with memory upsert and supersession, hybrid recall, graph expansion, contradiction listing, and context assembly primitives.
@@ -247,6 +265,9 @@ cargo test --workspace
 
 # Run only the end-to-end deliberation tests
 cargo test -p uriel-engine --test deliberation
+
+# Run only graph workflow tests
+cargo test -p uriel-engine --test graph
 
 # Run SurrealDB embedded integration tests
 cargo test -p uriel-surreal --test mem_integration

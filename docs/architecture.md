@@ -66,6 +66,7 @@ flowchart TB
     subgraph Engine["uriel-engine (Orchestration Layer)"]
         TS["ThinkingSession<br/>(private scratchpad)"]
         DR["DiscussionRoom<br/>(turns, phases, voting)"]
+        SG["StateGraph<br/>(routing, fan-out, checkpoints)"]
         CB["Context assembly<br/>(planned)"]
         CW["Memory consolidation<br/>(planned)"]
     end
@@ -391,6 +392,7 @@ The original M0–M2 foundation is implemented in this workspace. The roadmap be
 - **Storage and retrieval:** `uriel-surreal` supports in-memory storage by default, optional SurrealKV and WebSocket features, schema migration, embedding-space compatibility checks, hybrid recall, graph expansion, and contradiction listing.
 - **Provider baseline:** deterministic offline embedding, rule-based reasoning, heuristic conflict checks, and optional local FastEmbed.
 - **Orchestration:** private `ThinkingSession`, `DiscussionRoom`, phase transitions, relations, decision voting, consensus evaluation, and event bus abstractions.
+- **State graphs:** typed async nodes, fixed and conditional routing, fan-out nodes, step limits, serializable checkpoints, and resume support.
 - **Verification:** unit and embedded integration tests, including end-to-end deliberation, recall, and isolation cases.
 
 ### Proposed phases
@@ -398,6 +400,7 @@ The original M0–M2 foundation is implemented in this workspace. The roadmap be
 1. **MVP workflow**
    - Add a context builder that combines room state, recent messages, decisions, recalled memories, contradictions, and private scratchpad entries within a caller-supplied token budget.
    - Add an explicit consolidation workflow for extracting, reviewing, deduplicating, and superseding long-term memories.
+   - Add graph adapters for ordinary room lifecycle stages and require checkpointing at inspect, propose, critique, synthesize, implement, and verify boundaries.
    - Complete the MCP server and provide an offline roundtable CLI/demo.
    - Document agent identity and ensure every exposed operation is scoped and testable.
 

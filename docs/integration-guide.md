@@ -9,7 +9,7 @@ Uriel is a library, not an agent runtime. Your application remains responsible f
 | Crate | Use it for | Reference |
 |---|---|---|
 | `uriel-core` | Domain types, IDs, async traits, recall requests, scoring, and token budgets | [`lib.rs`](../crates/uriel-core/src/lib.rs), [`traits.rs`](../crates/uriel-core/src/traits.rs) |
-| `uriel-engine` | Private thinking sessions, discussion rooms, and consensus evaluation | [`lib.rs`](../crates/uriel-engine/src/lib.rs), [`thinking.rs`](../crates/uriel-engine/src/thinking.rs), [`discussion.rs`](../crates/uriel-engine/src/discussion.rs) |
+| `uriel-engine` | Private thinking sessions, discussion rooms, consensus evaluation, and state graphs | [`lib.rs`](../crates/uriel-engine/src/lib.rs), [`thinking.rs`](../crates/uriel-engine/src/thinking.rs), [`discussion.rs`](../crates/uriel-engine/src/discussion.rs), [`graph/`](../crates/uriel-engine/src/graph/) |
 | `uriel-providers` | Deterministic/offline providers and optional FastEmbed implementation | [`lib.rs`](../crates/uriel-providers/src/lib.rs), [`fallback.rs`](../crates/uriel-providers/src/fallback.rs) |
 | `uriel-surreal` | SurrealDB-backed `MemoryStore`, schema migration, and embedded event bus | [`lib.rs`](../crates/uriel-surreal/src/lib.rs), [`store.rs`](../crates/uriel-surreal/src/store.rs), [`events.rs`](../crates/uriel-surreal/src/events.rs) |
 
@@ -25,6 +25,20 @@ Workspace dependencies and feature declarations are in the [root manifest](../Ca
 6. **Evaluate consensus.** Use `VoteTally` and `evaluate_consensus` to apply the room's chosen policy. The application decides when to collect votes and when to resolve a decision.
 7. **Recall knowledge.** Call the `MemoryStore` recall and graph/contradiction APIs with a caller-provided `AgentContext`. The application should establish that context from trusted identity and membership data; it is not authentication by itself.
 8. **Subscribe to events if useful.** `BroadcastEventBus` supports in-process event consumers. It is transient and bounded, so consumers should not treat it as a durable queue or audit log.
+
+## State graph flow
+
+Use `GraphBuilder` when the application needs conditional, cyclic, checkpointed, or parallel execution:
+
+1. Implement `GraphNode` for one bounded unit of work.
+2. Implement `GraphRouter` only when the next state depends on runtime output.
+3. Add fixed edges or conditional edges and set an entry node.
+4. Compile, configure step limits and a checkpointer, and invoke with an explicit JSON state shape.
+5. Inspect `GraphStatus` and `pending` checkpoint state to decide whether to resume or fail.
+
+Keep graph state serializable and small. Do not place storage credentials, private agent prompts, or authorization tokens in workflow state. Pass trusted dependencies through node structs and reconstruct callers' `AgentContext` in the host application.
+
+For a concrete repository-development example, see [self-upgrade-workflow.md](./self-upgrade-workflow.md).
 
 ## End-to-end reference
 
@@ -49,5 +63,7 @@ The current database schema binds a database to an embedding model ID and dimens
 - The engine coordinates domain operations but does not invoke external LLMs or run agent loops for you.
 - `ContextBudget` and `ContextPacket` are available, but a full context-building orchestrator is planned rather than implemented.
 - Event delivery is not durable and does not provide replay.
+- Graph checkpoints are in-memory until a persistent `CheckpointStore` implementation is supplied.
+- Graph routing does not itself enforce application authorization or tenant isolation.
 
 See the [README feature roadmap](../README.md#product-direction-and-feature-roadmap) for planned capabilities and the [architecture document](./architecture.md) for design rationale.
