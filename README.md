@@ -16,6 +16,15 @@ It combines a typed domain model, pluggable provider interfaces, structured room
 
 [Features](#why-uriel) · [Use cases](#use-cases) · [Architecture](#architecture) · [Roadmap](#product-direction-and-feature-roadmap) · [Quick start](#quick-start) · [Alternatives](#related-projects-and-alternatives) · [Build and test](#build-and-test)
 
+### Community and mission
+
+- [Contributing to Uriel](./CONTRIBUTING.md) — local setup, contribution standards, and review rules.
+- [AI agent contribution skill](./.github/skills/uriel-contributor/SKILL.md) — bounded workflow for external coding agents.
+- [Ethics and stewardship](./docs/ethics-and-stewardship.md) — human safety, accountability, fairness, and planetary safeguards.
+- [Open contribution economy](./docs/open-contribution-economy.md) — sustainable funding and fair participation without paywalls around the core.
+- [Planetary and public-good applications](./docs/planetary-impact.md) — responsible project ideas for climate, health, education, and community resilience.
+- [AI and human codebase education](./docs/education-guide.md) — mentoring patterns for safer, kinder, and more maintainable engineering.
+
 ## Why Uriel
 
 Uriel focuses on the shared state and decision process around agent work, rather than prescribing a specific agent runtime or model:
