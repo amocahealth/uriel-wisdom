@@ -9,6 +9,11 @@ description = "Orchestration layer for Uriel: private thinking sessions, discuss
 [dependencies]
 uriel-core.workspace = true
 chrono.workspace = true
+async-trait.workspace = true
+futures = "0.3"
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 uriel-providers.workspace = true

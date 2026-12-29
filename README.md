@@ -196,6 +196,17 @@ For the first run, use the in-memory database and deterministic embedder in the 
 
 The policy model also carries quorum, minimum-confidence, and maximum-round settings.
 
+### State graphs
+
+The `uriel-engine` graph runtime provides LangGraph-inspired workflow primitives:
+
+- typed async nodes and JSON state;
+- fixed edges and conditional routers;
+- fan-out routing to multiple next nodes;
+- cycle limits and cycle diagnostics;
+- serializable execution checkpoints;
+- in-memory checkpoint storage and resume support.
+
 ### Memory and retrieval
 
 The `MemoryStore` contract provides agents with memory upsert and supersession, hybrid recall, graph expansion, contradiction listing, and context assembly primitives.

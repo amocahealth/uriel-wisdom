@@ -6530,12 +6530,16 @@ dependencies = [
 name = "uriel-engine"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "chrono",
+ "futures",
+ "serde",
  "serde_json",
  "tokio",
  "uriel-core",
  "uriel-providers",
  "uriel-surreal",
+ "uuid",
 ]
 
 [[package]]
