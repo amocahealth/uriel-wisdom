@@ -1,34 +1,24 @@
 # Uriel
 
-**Multi-agent thinking, deliberation, and shared memory for Rust**
+**Shared memory and deliberation for Rust AI agents**
 
 <p align="center">
   <picture>
-    <img src="./assets/uriel-banner.svg" alt="Uriel - Multi-agent thinking, deliberation, and shared memory" width="100%">
+    <img src="./assets/uriel-banner.svg" alt="Uriel project banner with a simplified halo, flame, wings, and book symbol" width="100%">
   </picture>
 </p>
 
-Uriel is a Rust framework for building AI agents that can reason privately, participate in structured discussions, evaluate consensus, and retrieve durable knowledge from a shared graph-backed memory store.
+Uriel is a Rust-first library for giving AI agents shared, durable, and inspectable memory. It provides private working thoughts, evidence-linked team discussions, explicit decisions, hybrid retrieval, and workflow primitives—without taking over your agent runtime.
 
-It combines a typed domain model, pluggable provider interfaces, structured room orchestration, and a SurrealDB 4.x adapter in a modular workspace.
+**Project status:** early-stage and actively evolving. Uriel is a library workspace with an optional CLI—not a turnkey autonomous-agent platform or hosted service.
 
-**Status:** early-stage and actively evolving. Uriel is a library workspace with a small Copilot-backed deliberation CLI, not a turnkey agent platform or hosted service.
+[Get started](#get-started) · [Capabilities](#key-capabilities) · [Architecture](#architecture) · [Integrations](#provider-modes) · [Roadmap](#roadmap) · [Contributing](#contributing)
 
-[Features](#why-uriel) · [Use cases](#use-cases) · [Architecture](#architecture) · [Roadmap](#product-direction-and-feature-roadmap) · [Quick start](#quick-start) · [CLI](#uriel-cli) · [Alternatives](#related-projects-and-alternatives) · [Build and test](#build-and-test)
-
-### Community and mission
-
-- [Contributing to Uriel](./CONTRIBUTING.md) — local setup, contribution standards, and review rules.
-- [AI agent contribution skill](./.github/skills/uriel-contributor/SKILL.md) — bounded workflow for external coding agents.
-- [AI agent setup guide](./docs/ai-agent-setup.md) — Claude Code, Codex CLI, current APIs, and efficient validation.
-- [Ethics and stewardship](./docs/ethics-and-stewardship.md) — human safety, accountability, fairness, and planetary safeguards.
-- [Open contribution economy](./docs/open-contribution-economy.md) — sustainable funding and fair participation without paywalls around the core.
-- [Planetary and public-good applications](./docs/planetary-impact.md) — responsible project ideas for climate, health, education, and community resilience.
-- [AI and human codebase education](./docs/education-guide.md) — mentoring patterns for safer, kinder, and more maintainable engineering.
+**Documentation:** [Integration guide](./docs/integration-guide.md) · [Architecture](./docs/architecture.md) · [Deployment and security](./docs/deployment-and-security.md) · [CLI](./docs/cli.md)
 
 ## Why Uriel
 
-Uriel focuses on the shared state and decision process around agent work, rather than prescribing a specific agent runtime or model:
+Uriel focuses on the shared state and decision process around agent work:
 
 - **Private scratchpads** keep hypotheses and drafts separate from public discussion.
 - **Shared rooms** manage turns, phases, evidence, rebuttals, and decisions.
@@ -37,6 +27,20 @@ Uriel focuses on the shared state and decision process around agent work, rather
 - **Consensus policies** cover majority, unanimous, quorum, and moderator decisions.
 - **Commit-ordered events** notify subscribers after state changes have been persisted.
 - **Provider boundaries** allow local, deterministic, or remote implementations for embeddings and generation.
+
+The host application remains in control of model selection, credentials, tool execution, identity, authorization, and scheduling.
+
+## Get started
+
+Uriel is currently consumed from this workspace and is not published as a crates.io package. It uses the Rust beta toolchain pinned in [`rust-toolchain.toml`](./rust-toolchain.toml). Clone the repository and run the offline SurrealDB integration test:
+
+```bash
+git clone https://github.com/amocahealth/uriel-wisdom.git
+cd uriel-wisdom
+cargo test -p uriel-surreal --test mem_integration
+```
+
+This uses `mem://` and `DeterministicEmbedder`; it needs no API key, model download, or external database. For crate composition, see the [integration guide](./docs/integration-guide.md).
 
 ## Use cases
 
@@ -66,88 +70,18 @@ These are application patterns enabled by the library, not prebuilt products. Ur
 
 ## Project status
 
-Uriel is an in-progress Rust workspace. The core domain types and traits, orchestration engine, provider fallbacks, SurrealDB adapter, migration, recall, bounded world-model provider contract, and plan/simulate/evaluate/re-plan graph are implemented.
+The workspace includes core domain types and async traits, deliberation and graph orchestration, deterministic and optional hosted providers, hybrid memory recall, a SurrealDB adapter, and the optional CLI. The full agent runtime, MCP server, durable graph checkpoint adapter, and automatic context assembly are not included.
 
-The MCP server and general-purpose agent runtime remain planned. `uriel-providers` now includes feature-gated Anthropic Claude, Gemini API, and Google Cloud Vertex AI text providers; the CLI also supports Copilot, Claude Code, Gemini CLI, and Codex CLI backends.
+## Roadmap
 
-## Product direction and feature roadmap
+Uriel is focused on being a reliable shared-memory and deliberation layer, not a replacement for every agent framework. Near-term priorities:
 
-No roadmap can guarantee that one project will outcompete every alternative. Uriel's goal is to be an especially strong **Rust-first shared memory and deliberation layer**: interoperable with existing agent runtimes, durable and inspectable by default, and practical to run locally or self-host.
+1. Ship a credential-free example combining graph execution, deliberation, and memory recall.
+2. Add durable graph checkpoints, explicit interrupt/resume, and observable workflow events.
+3. Improve memory continuity with budgeted context assembly, provenance-aware consolidation, and measurable retrieval evaluation.
+4. Add least-privilege integrations and operational guidance without moving model execution or credentials into core.
 
-The strategy is to win on a focused set of dimensions rather than replicate every framework's agent runtime, integration catalog, or hosted platform.
-
-### Competitive priorities
-
-| Priority | Feature direction | Why it matters |
-|---|---|---|
-| **Shared deliberation** | Make private-to-room promotion, evidence links, dissent, votes, and decisions a coherent API | Multi-agent state should represent how a decision was reached, not just store a transcript |
-| **Memory quality** | Preserve provenance, versions, contradictions, and validity; evaluate retrieval against reproducible datasets | Memory should be attributable and measurable, not just a vector lookup |
-| **Runtime neutrality** | Expose stable Rust traits and a small set of integration protocols instead of owning agent execution | Teams can pair Uriel with the orchestration stack they already use |
-| **Trust and operations** | Add explicit authorization boundaries, migration safety, observability, and deployment guidance | Durable shared state needs production-grade controls before it is safe to depend on |
-| **Low-friction adoption** | Keep a zero-credential offline path, publish focused examples, and make the common lifecycle easy to test | A specialized data layer only helps if developers can evaluate it quickly |
-
-### Capability map and implementation priorities
-
-This is a product-scope comparison, not a feature-parity claim or performance benchmark. Platform descriptions were checked against their linked official documentation on 2026-12-29. Uriel's status below reflects this repository's current APIs.
-
-| Platform | Documented capability focus | Uriel has today | Highest-value gap for Uriel |
-|---|---|---|---|
-| [LangGraph](https://docs.langchain.com/oss/python/langgraph/overview) | Stateful graph orchestration, durable execution, streaming, persistence, and human-in-the-loop control | A typed node/router graph with conditional routing, fan-out, step limits, serialized checkpoints, and an in-memory checkpoint store ([graph API](./crates/uriel-engine/src/graph/)) | Durable checkpoint storage, explicit human pause/continue, and graph execution events |
-| [Microsoft AutoGen](https://github.com/microsoft/autogen) | Conversable multi-agent applications and agent/human collaboration | Shared rooms, participant roles, private thinking, evidence-linked messages, and consensus decisions ([discussion API](./crates/uriel-engine/src/discussion.rs)) | Integration boundaries for external agent runners and task handoffs, not a second model/tool runtime. **AutoGen was archived on 2026-11-20; Microsoft points new users to [Microsoft Agent Framework](https://github.com/microsoft/agent-framework).** |
-| [CrewAI](https://docs.crewai.com/en/concepts/agents) | Role-oriented agents, tools, tasks, delegation, crews, and event-driven flows | Room participant roles, graph workflows, shared decisions, and role/capability-routed crew task handoffs with lifecycle events | Integration recipes for host-owned tools and event-driven task execution; capability labels route work but do not grant permissions |
-| [Letta](https://docs.letta.com/configuration/memory) | Stateful agents with inspectable, evolving memory and background memory maintenance | Private thoughts, episodic rooms, typed long-term memories, scoped recall, supersession, and contradiction links ([core memory API](./crates/uriel-core/src/traits.rs)) | Reviewable memory consolidation and a context builder that preserve source lineage and dissent |
-| [Mem0](https://docs.mem0.ai/open-source/overview) | Persistent memory operations, configurable components, filters/reranking, and self-hosted or managed integration | Async `MemoryStore`, lexical/vector hybrid recall, opt-in bounded multi-query RRF, configurable embedding providers, and a SurrealDB adapter | Reproducible retrieval/context evaluation and measured quality; REST, multimodal, and hosted-service parity are not goals for core |
-
-Build toward these use cases in this order:
-
-1. **Make the existing path tangible:** ship a runnable, credential-free example that combines graph execution, shared deliberation, and memory recall. Measure checkout-to-success and keep the example in CI.
-2. **Harden stateful workflows:** add a durable `CheckpointStore` adapter, explicit human interrupt/continue semantics, and observable graph step events. Test interrupted runs, restarts, and failure paths before advertising long-running workflow support.
-3. **Connect existing agent runtimes:** provide least-privilege protocol/tool adapters and small integration examples for graph runtimes and team frameworks. Keep model invocation, credentials, tool execution, and scheduling in the host application.
-4. **Evaluate model-based planning:** measure forecast calibration and uncertainty handling for the implemented bounded plan/simulate/evaluate/re-plan graph before making domain claims. Keep simulation and real-world execution separate.
-5. **Complete memory continuity:** implement budgeted context assembly and reviewable consolidation with provenance, validity, supersession, and contradiction handling. Preserve append-and-link history rather than silently deleting disputed knowledge.
-6. **Raise the operational bar:** add authorization-boundary tests, tracing, retry/limit guidance, and recovery procedures before broadening storage or provider choices.
-
-Each milestone should be independently useful and validated by tests or a reproducible example. Do not copy a competitor feature into core unless it serves a Rust-first shared-memory or deliberation use case and has a measurable acceptance criterion.
-
-### Phased roadmap
-
-This is a proposed order of work, not a release commitment. Dates and exact scope should follow user feedback and evaluation results.
-
-| Phase | Status | Planned capabilities | Completion evidence |
-|---|---|---|---|
-| **Foundation** | **Implemented baseline** | Rust workspace; typed core and async traits; private thinking and room lifecycle; bounded agent/human conversations; role/capability-based task handoffs and lifecycle events; consensus evaluation; state graphs; bounded world-model provider contract and plan/simulate/evaluate/re-plan graph; SurrealDB adapter and schema guard; deterministic provider; optional FastEmbed; embedded integration tests | Workspace tests cover graph execution, crew handoffs, bounded re-planning, world-model validation, core scoring, schema compatibility, deliberation, recall, and room isolation |
-| **Workflow MVP** | **Next** | Runnable credential-free roundtable example; durable graph checkpoint adapter; explicit human interrupt/continue; budgeted context builder; reviewable memory consolidation | A new developer can run an offline graph, interrupt and resume it, trace a room decision to its source evidence, and verify that simulated actions are never automatically executed |
-| **External integration** | **Next** | MCP server with least-privilege tools/resources; graph step/event examples; provider retries and configuration; integration recipes for external agent runtimes | Integrations use trusted caller identity and configured scope; failures are observable and retryable; examples build without proprietary model credentials |
-| **Measured memory** | **After integration MVP** | Versioned retrieval evaluation set; hybrid-recall tuning; provenance and freshness policies; explainable recall results; deduplication and conflict review; configurable consolidation policies | CI reports retrieval and context-quality metrics against a fixed baseline; changes are judged on relevance, source traceability, and token cost |
-| **Production readiness** | **Parallel hardening track** | Strong identity and access-control model; tenant/room isolation tests; safe schema and embedding migrations; durable event delivery option; tracing, health checks, backup/recovery guidance, and operational limits | Security tests exercise cross-scope access; migration/recovery procedures are tested; operators can diagnose failed storage, provider, and event paths |
-| **Developer ecosystem** | **Following validation** | Stable public API and crate docs; examples for existing orchestration frameworks; provider configuration and retries; optional CLI inspection and maintenance tools; compatibility and upgrade guides | Documented integrations build in CI; semver and migration policies are published; examples do not require proprietary model credentials |
-| **Differentiating extensions** | **Exploratory** | Multimodal memory; additional storage/provider adapters; richer audit and human-approval workflows; optional hosted management layer | Each extension is backed by a concrete use case and comparative evaluation; core remains usable without hosted services |
-
-### Uriel self-upgrade loop
-
-Uriel should upgrade itself as a governed engineering workflow, not by silently rewriting source code. The implementation sequence is:
-
-1. Record the repository change request as a private or room-scoped goal.
-2. Run parallel graph nodes for inspection, API impact analysis, test impact analysis, and security review.
-3. Promote selected findings into a room and require evidence-backed support or contradiction edges.
-4. Use a synthesize node to produce a bounded implementation plan.
-5. Use one implementation node per coherent surface, checkpoint the graph after each step, and run targeted tests.
-6. Route failures back to investigation or implementation nodes; stop on a cycle limit.
-7. Require human approval for source edits and git operations, then record the validated decision and memories.
-
-The room or graph must not grant a model authority to bypass tests, authorization boundaries, or the existing worktree. See [the self-upgrade workflow plan](./docs/self-upgrade-workflow.md).
-
-### What “competitive” should mean
-
-Track evidence rather than feature-count parity:
-
-- **Adoption:** time from checkout to a passing offline example; number of integrations that use stable interfaces.
-- **Memory quality:** retrieval relevance, source coverage, stale-memory rate, contradiction surfacing, and regression results on a versioned test set.
-- **Efficiency:** context tokens used for a task, retrieval latency by deployment mode, and cost per completed workflow where applicable.
-- **Reliability:** successful lifecycle completion under retries and concurrent writers; migration and backup/restore test results.
-- **Trust:** authorization-boundary test coverage, auditable decision lineage, and clearly documented data handling.
-
-These are evaluation targets, not claims that Uriel currently beats other projects on those metrics. Prioritize features that improve these measures for real users over broad but shallow framework parity.
+These are priorities, not release commitments. See the [architecture guide](./docs/architecture.md) and [self-upgrade workflow](./docs/self-upgrade-workflow.md) for design details.
 
 ## Architecture
 
@@ -159,6 +93,7 @@ flowchart LR
         Thinking["ThinkingSession"]
         Room["DiscussionRoom"]
         WorldModel["WorldModelSession"]
+        Retrieval["Multi-query retrieval"]
         Consensus["Consensus evaluation"]
     end
 
@@ -203,16 +138,13 @@ See [Architecture](./docs/architecture.md) for the data model, memory taxonomy, 
 - [Integration guide](./docs/integration-guide.md) — how to compose the crates, use the implemented orchestration APIs, and choose providers.
 - [Deployment and security](./docs/deployment-and-security.md) — storage modes, local SurrealDB setup, embedding compatibility, and security boundaries.
 - [Self-upgrade workflow](./docs/self-upgrade-workflow.md) — a governed graph-based plan for repository changes and measured improvements.
+- [Ethics and stewardship](./docs/ethics-and-stewardship.md) — safety, accountability, fairness, and environmental safeguards.
+- [Planetary impact](./docs/planetary-impact.md) — responsible public-good application ideas.
+- [AI agent setup](./docs/ai-agent-setup.md) — supported agent tools and workspace guidance.
 
-## Quick start
+## CLI
 
-Explore the workspace crates from the [workspace manifest](./Cargo.toml). The complete dependency declarations and crate-specific features are in each crate's [`Cargo.toml`](./crates/uriel-core/Cargo.toml), [`Cargo.toml`](./crates/uriel-engine/Cargo.toml), [`Cargo.toml`](./crates/uriel-providers/Cargo.toml), and [`Cargo.toml`](./crates/uriel-surreal/Cargo.toml).
-
-For the first run, use the in-memory database and deterministic embedder in the [embedded integration tests](./crates/uriel-surreal/tests/mem_integration.rs). This is the lowest-friction setup for tests and local experiments; it does not persist data between processes.
-
-### Uriel CLI
-
-The default CLI backend is [GitHub Copilot CLI](https://docs.github.com/en/copilot/github-copilot-in-the-cli). Other options include direct Anthropic/Gemini/Vertex AI APIs and read-only Claude Code, Gemini CLI, or Codex CLI adapters. Select one explicitly:
+The optional CLI defaults to [GitHub Copilot CLI](https://docs.github.com/en/copilot/github-copilot-in-the-cli), which must be installed and authenticated. Other options include direct Anthropic/Gemini/Vertex AI APIs and read-only Claude Code, Gemini CLI, or Codex CLI adapters. Select one explicitly:
 
 ```bash
 # One request with the default Copilot CLI
@@ -330,8 +262,8 @@ The workspace uses Rust edition 2024.
 ## Build and test
 
 ```bash
-# Run the complete workspace test suite
-cargo test --workspace
+# Run all workspace targets and tests
+cargo test --workspace --all-targets
 
 # Run only the end-to-end deliberation tests
 cargo test -p uriel-engine --test deliberation
@@ -446,7 +378,7 @@ The roadmap above targets complementary integration rather than replacing these 
 - commit-before-notification event semantics;
 - embedding model and dimension compatibility checks;
 - deterministic offline behavior for tests and degraded environments;
-- concise, token-budgeted context assembly.
+- token-budget primitives, with automated context assembly still planned.
 
 ## Repository layout
 
@@ -475,13 +407,13 @@ The roadmap above targets complementary integration rather than replacing these 
 ## Brand assets
 
 <p align="center">
-  <img src="./assets/uriel-logo.svg" alt="Uriel logo mark" width="180">
+  <img src="./assets/uriel-logo.svg" alt="Minimal Uriel emblem with a halo, rising flame, paired wings, and open book" width="180">
 </p>
 
 | Asset | Use |
 |---|---|
-| [`uriel-logo.svg`](./assets/uriel-logo.svg) | App icons, package avatars, social profiles, and compact documentation headers |
-| [`uriel-banner.svg`](./assets/uriel-banner.svg) | Repository headers, presentations, and project announcements |
+| [`uriel-logo.svg`](./assets/uriel-logo.svg) | Simplified Uriel emblem for app icons, package avatars, social profiles, and compact documentation headers |
+| [`uriel-banner.svg`](./assets/uriel-banner.svg) | Matching Uriel wordmark banner for repository headers, presentations, and project announcements |
 
 The SVG artwork is resolution independent and uses no external fonts or image files.
 
