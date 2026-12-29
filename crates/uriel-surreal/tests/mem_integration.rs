@@ -345,6 +345,48 @@ async fn end_to_end_thinking_discussion_recall_and_isolation() {
     assert!(!after.iter().any(|r| r.memory.id == m_shared.id));
 }
 
+#[tokio::test]
+async fn schema_rejects_empty_required_text_and_limits_embedding_metadata() {
+    let (store, _emb) = open_mem().await;
+
+    let agent = store
+        .register_agent(NewAgent {
+            id: None,
+            name: "".into(),
+            role: "architect".into(),
+            capabilities: vec!["planning".into()],
+            model_meta: json!({ "provider": "local" }),
+        })
+        .await;
+    assert!(agent.is_err());
+
+    let bad_config = ConnectConfig::memory("local/test", 0);
+    let bad_store = SurrealStore::connect(bad_config).await;
+    assert!(matches!(bad_store, Err(UrielError::Validation(_))));
+}
+
+#[tokio::test]
+async fn schema_version_one_upgrades_to_the_consolidated_schema() {
+    let (store, emb) = open_mem().await;
+    store
+        .db()
+        .query("UPDATE $id SET version = 1")
+        .bind((
+            "id",
+            surrealdb::types::RecordId::new("schema_meta", "current"),
+        ))
+        .await
+        .unwrap()
+        .check()
+        .unwrap();
+
+    let schema = uriel_surreal::migrate::ensure_schema(store.db(), emb.model_id(), emb.dimension())
+        .await
+        .unwrap();
+
+    assert_eq!(schema.version, uriel_surreal::SCHEMA_VERSION);
+}
+
 #[cfg(feature = "kv-surrealkv")]
 #[tokio::test]
 async fn surrealkv_persists_and_enforces_embedding_space_guard() {

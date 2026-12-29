@@ -48,7 +48,7 @@ On connection, Uriel checks the stored schema metadata against the configured em
 - Use a separate database/namespace when experimenting with a different embedding space.
 - Plan a deliberate migration and re-embedding procedure before changing models for data you need to preserve; no re-embedding utility is included yet.
 
-See the [core schema migration](../schema/0001_core_schema.surql), [`ensure_schema`](../crates/uriel-surreal/src/migrate.rs), and [`ConnectConfig`](../crates/uriel-surreal/src/store.rs).
+See the [consolidated schema migration](../schema/0002_core_schema.surql), [`ensure_schema`](../crates/uriel-surreal/src/migrate.rs), and [`ConnectConfig`](../crates/uriel-surreal/src/store.rs).
 
 ## Operational limits to account for
 

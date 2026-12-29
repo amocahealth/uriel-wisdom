@@ -1,4 +1,4 @@
--- Uriel core data schema migration 0001 (SurrealDB 4.x)
+-- Uriel core data schema migration 0002 (SurrealDB 4.x)
 -- Template parameter: {{EMBED_DIM}} replaced at migration time from active EmbeddingProvider.
 
 -- Analyzer for BM25 full-text recall (handles code identifiers & prose)
@@ -8,15 +8,18 @@ DEFINE ANALYZER OVERWRITE memory_analyzer
 
 -- ── Metadata guard enforcing BOTH embed_model and embed_dim compatibility ──
 DEFINE TABLE OVERWRITE schema_meta SCHEMAFULL;
-DEFINE FIELD OVERWRITE version       ON schema_meta TYPE int;
-DEFINE FIELD OVERWRITE embed_model   ON schema_meta TYPE string;
-DEFINE FIELD OVERWRITE embed_dim     ON schema_meta TYPE int;
+DEFINE FIELD OVERWRITE version       ON schema_meta TYPE int
+    ASSERT $value >= 1;
+DEFINE FIELD OVERWRITE embed_model   ON schema_meta TYPE string
+    ASSERT $value != '';
+DEFINE FIELD OVERWRITE embed_dim     ON schema_meta TYPE int
+    ASSERT $value > 0;
 DEFINE FIELD OVERWRITE applied_at    ON schema_meta TYPE datetime DEFAULT time::now();
 
 -- ── Agents ──────────────────────────────────────────────────────────────
 DEFINE TABLE OVERWRITE agent SCHEMAFULL;
-DEFINE FIELD OVERWRITE name           ON agent TYPE string;
-DEFINE FIELD OVERWRITE role           ON agent TYPE string;
+DEFINE FIELD OVERWRITE name           ON agent TYPE string ASSERT $value != '';
+DEFINE FIELD OVERWRITE role           ON agent TYPE string ASSERT $value != '';
 DEFINE FIELD OVERWRITE capabilities   ON agent TYPE array<string> DEFAULT [];
 DEFINE FIELD OVERWRITE model_meta     ON agent TYPE object FLEXIBLE DEFAULT {};
 DEFINE FIELD OVERWRITE status         ON agent TYPE string
@@ -25,8 +28,8 @@ DEFINE FIELD OVERWRITE created_at     ON agent TYPE datetime DEFAULT time::now()
 
 -- ── Discussion Rooms ────────────────────────────────────────────────────
 DEFINE TABLE OVERWRITE room SCHEMAFULL;
-DEFINE FIELD OVERWRITE title            ON room TYPE string;
-DEFINE FIELD OVERWRITE goal             ON room TYPE string;
+DEFINE FIELD OVERWRITE title            ON room TYPE string ASSERT $value != '';
+DEFINE FIELD OVERWRITE goal             ON room TYPE string ASSERT $value != '';
 DEFINE FIELD OVERWRITE visibility       ON room TYPE string
     ASSERT $value IN ['private', 'room', 'shared'] DEFAULT 'room';
 DEFINE FIELD OVERWRITE phase            ON room TYPE string
@@ -63,7 +66,7 @@ DEFINE FIELD OVERWRITE kind           ON thought TYPE string
     ];
 DEFINE FIELD OVERWRITE visibility     ON thought TYPE string
     ASSERT $value IN ['private', 'room', 'shared'] DEFAULT 'private';
-DEFINE FIELD OVERWRITE content        ON thought TYPE string;
+DEFINE FIELD OVERWRITE content        ON thought TYPE string ASSERT $value != '';
 DEFINE FIELD OVERWRITE parent         ON thought TYPE option<record<thought>>;
 DEFINE FIELD OVERWRITE confidence     ON thought TYPE float
     ASSERT $value >= 0.0 AND $value <= 1.0 DEFAULT 0.5;
@@ -84,7 +87,7 @@ DEFINE FIELD OVERWRITE kind           ON message TYPE string
         'statement', 'proposal', 'rebuttal', 'synthesis',
         'question', 'evidence', 'decision_notice'
     ];
-DEFINE FIELD OVERWRITE content        ON message TYPE string;
+DEFINE FIELD OVERWRITE content        ON message TYPE string ASSERT $value != '';
 DEFINE FIELD OVERWRITE thread_root    ON message TYPE option<record<message>>;
 DEFINE FIELD OVERWRITE token_count    ON message TYPE int DEFAULT 0;
 DEFINE FIELD OVERWRITE confidence     ON message TYPE float
@@ -102,7 +105,7 @@ DEFINE FIELD OVERWRITE scope          ON memory TYPE string
     ASSERT $value IN ['private', 'room', 'shared'] DEFAULT 'shared';
 DEFINE FIELD OVERWRITE owner          ON memory TYPE option<record<agent>>;
 DEFINE FIELD OVERWRITE room           ON memory TYPE option<record<room>>;
-DEFINE FIELD OVERWRITE content        ON memory TYPE string;
+DEFINE FIELD OVERWRITE content        ON memory TYPE string ASSERT $value != '';
 DEFINE FIELD OVERWRITE summary        ON memory TYPE option<string>;
 DEFINE FIELD OVERWRITE importance     ON memory TYPE float
     ASSERT $value >= 0.0 AND $value <= 1.0 DEFAULT 0.5;
@@ -123,9 +126,9 @@ DEFINE FIELD OVERWRITE created_at     ON memory TYPE datetime DEFAULT time::now(
 DEFINE TABLE OVERWRITE decision SCHEMAFULL;
 DEFINE FIELD OVERWRITE room            ON decision TYPE record<room>;
 DEFINE FIELD OVERWRITE version         ON decision TYPE int DEFAULT 1;
-DEFINE FIELD OVERWRITE title           ON decision TYPE string;
-DEFINE FIELD OVERWRITE summary         ON decision TYPE string;
-DEFINE FIELD OVERWRITE rationale       ON decision TYPE string;
+DEFINE FIELD OVERWRITE title            ON decision TYPE string ASSERT $value != '';
+DEFINE FIELD OVERWRITE summary         ON decision TYPE string ASSERT $value != '';
+DEFINE FIELD OVERWRITE rationale       ON decision TYPE string ASSERT $value != '';
 DEFINE FIELD OVERWRITE status          ON decision TYPE string
     ASSERT $value IN ['proposed', 'accepted', 'rejected', 'superseded']
     DEFAULT 'proposed';
@@ -150,6 +153,34 @@ DEFINE FIELD OVERWRITE agent          ON checkpoint TYPE record<agent>;
 DEFINE FIELD OVERWRITE room           ON checkpoint TYPE record<room>;
 DEFINE FIELD OVERWRITE last_seq       ON checkpoint TYPE int DEFAULT 0;
 DEFINE FIELD OVERWRITE updated_at     ON checkpoint TYPE datetime DEFAULT time::now();
+
+-- ── Durable Crew Tasks ─────────────────────────────────────────────────
+DEFINE TABLE OVERWRITE crew_task SCHEMAFULL;
+DEFINE FIELD OVERWRITE room           ON crew_task TYPE record<room>;
+DEFINE FIELD OVERWRITE description    ON crew_task TYPE string ASSERT $value != '';
+DEFINE FIELD OVERWRITE required_role  ON crew_task TYPE string
+    ASSERT $value IN ['contributor', 'critic', 'moderator', 'observer'];
+DEFINE FIELD OVERWRITE required_caps  ON crew_task TYPE array<string> DEFAULT [];
+DEFINE FIELD OVERWRITE status         ON crew_task TYPE string
+    ASSERT $value IN ['assigned', 'completed'] DEFAULT 'assigned';
+DEFINE FIELD OVERWRITE assignee       ON crew_task TYPE record<agent>;
+DEFINE FIELD OVERWRITE requested_by   ON crew_task TYPE record<agent>;
+DEFINE FIELD OVERWRITE assigned_by    ON crew_task TYPE record<agent>;
+DEFINE FIELD OVERWRITE previous_assignee
+    ON crew_task TYPE option<record<agent>>;
+DEFINE FIELD OVERWRITE result         ON crew_task TYPE option<string>;
+DEFINE FIELD OVERWRITE assigned_at    ON crew_task TYPE datetime DEFAULT time::now();
+DEFINE FIELD OVERWRITE completed_at   ON crew_task TYPE option<datetime>;
+
+-- ── Durable Graph Checkpoints ──────────────────────────────────────────
+DEFINE TABLE OVERWRITE graph_checkpoint SCHEMAFULL;
+DEFINE FIELD OVERWRITE run_id         ON graph_checkpoint TYPE string ASSERT $value != '';
+DEFINE FIELD OVERWRITE step           ON graph_checkpoint TYPE int
+    ASSERT $value >= 0 DEFAULT 0;
+DEFINE FIELD OVERWRITE state          ON graph_checkpoint TYPE object FLEXIBLE DEFAULT {};
+DEFINE FIELD OVERWRITE pending        ON graph_checkpoint TYPE array<string> DEFAULT [];
+DEFINE FIELD OVERWRITE path           ON graph_checkpoint TYPE array<string> DEFAULT [];
+DEFINE FIELD OVERWRITE created_at     ON graph_checkpoint TYPE datetime DEFAULT time::now();
 
 -- ── Typed Graph Relation Tables ─────────────────────────────────────────
 DEFINE TABLE OVERWRITE participates_in TYPE RELATION IN agent OUT room SCHEMAFULL;
@@ -218,12 +249,17 @@ DEFINE INDEX OVERWRITE entity_key_uniq       ON entity     FIELDS canonical_key 
 DEFINE INDEX OVERWRITE msg_room_seq_uniq     ON message    FIELDS room, seq UNIQUE;
 DEFINE INDEX OVERWRITE checkpoint_pair_uniq  ON checkpoint FIELDS agent, room UNIQUE;
 DEFINE INDEX OVERWRITE part_pair_uniq        ON participates_in FIELDS in, out UNIQUE;
+DEFINE INDEX OVERWRITE crew_task_room_status ON crew_task FIELDS room, status;
+DEFINE INDEX OVERWRITE crew_task_assignee    ON crew_task FIELDS assignee, status;
+DEFINE INDEX OVERWRITE graph_checkpoint_run  ON graph_checkpoint FIELDS run_id, step UNIQUE;
 
 DEFINE INDEX OVERWRITE thought_author_time   ON thought  FIELDS author, visibility, created_at;
 DEFINE INDEX OVERWRITE memory_scope_valid    ON memory   FIELDS scope, kind, valid_until;
 DEFINE INDEX OVERWRITE memory_owner_idx      ON memory   FIELDS owner, last_accessed;
 DEFINE INDEX OVERWRITE memory_hash_idx       ON memory   FIELDS scope, owner, content_hash;
 DEFINE INDEX OVERWRITE decision_room_status  ON decision FIELDS room, status;
+DEFINE INDEX OVERWRITE room_phase_updated    ON room     FIELDS phase, updated_at;
+DEFINE INDEX OVERWRITE message_thread        ON message  FIELDS room, thread_root, created_at;
 
 DEFINE INDEX OVERWRITE thought_content_fts   ON thought FIELDS content
     FULLTEXT ANALYZER memory_analyzer BM25 HIGHLIGHTS;

@@ -166,6 +166,8 @@ mod tests {
     #[test]
     fn bundled_schema_uses_the_requested_embedding_dimension() {
         assert!(!MIGRATIONS.is_empty());
+        assert_eq!(MIGRATIONS.len(), 1);
+        assert_eq!(MIGRATIONS[0].version, 2);
         let sql = MIGRATIONS[0].sql.replace("{{EMBED_DIM}}", "1024");
 
         assert!(sql.contains("HNSW DIMENSION 1024"));
