@@ -40,3 +40,5 @@ Use repository-relative Markdown links for maintained docs. Keep
 For complete contribution behavior, follow
 [CONTRIBUTING.md](./CONTRIBUTING.md) and
 [the contributor skill](./.github/skills/uriel-contributor/SKILL.md).
+For tool-specific discovery and invocation, see
+[the AI agent setup guide](./docs/ai-agent-setup.md).

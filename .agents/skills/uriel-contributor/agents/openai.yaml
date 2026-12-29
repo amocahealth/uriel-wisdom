@@ -1,0 +1,7 @@
+interface:
+  display_name: "Uriel Contributor"
+  short_description: "Contribute safely to Uriel's Rust workspace"
+  default_prompt: "Use $uriel-contributor to inspect the repository, implement a bounded change, and verify it."
+
+policy:
+  allow_implicit_invocation: true
