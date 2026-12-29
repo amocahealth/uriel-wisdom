@@ -79,6 +79,8 @@ medical model.
    independently.
 4. Fuses per-query result rankings with RRF and reports query coverage and
    expander model ID for inspection.
+5. Optionally reranks a bounded candidate pool against the original query using
+   a host-supplied `RerankProvider`; scores and model ID are retained in results.
 
 `RagConfig` bounds the number of queries (maximum 16) and results (maximum
 1000); each query is limited to 4096 characters. More query variants increase
@@ -87,7 +89,8 @@ guarantee better retrieval. The original query and alternatives are sent to
 the embedding provider and expander, so hosts should not pass sensitive text
 unless those providers are approved for it. Measure recall, precision, MRR,
 and latency against a representative labeled corpus before selecting
-production defaults. The maintained integration test is
+production defaults. If reranking is enabled, the reranker receives the original
+query and candidate content/summaries. The maintained integration test is
 [`rag.rs`](../crates/uriel-engine/tests/rag.rs).
 
 ## End-to-end reference
@@ -102,7 +105,7 @@ The [world-model integration test](../crates/uriel-engine/tests/world_model.rs) 
 
 The [planning integration test](../crates/uriel-engine/tests/planning.rs) demonstrates a bounded plan/simulate/evaluate/re-plan cycle, exhausted re-plan behavior, and rejection of malformed reasoning output.
 
-The [multi-query RAG integration test](../crates/uriel-engine/tests/rag.rs) demonstrates query de-duplication, the configured expansion cap, query coverage, and disabled expansion.
+The [RAG integration test](../crates/uriel-engine/tests/rag.rs) demonstrates query de-duplication, the configured expansion cap, query coverage, disabled expansion, candidate-pool reranking, and reranker output validation.
 
 The [SurrealDB integration tests](../crates/uriel-surreal/tests/mem_integration.rs) show the in-memory store setup, schema checks, recall, and scope-related behavior. Prefer these references over copying sample code into documentation.
 

@@ -292,7 +292,7 @@ Uriel defines the integration contract but does not ship a simulator or medical 
 
 The `MemoryStore` contract provides agents with memory upsert and supersession, hybrid recall, graph expansion, contradiction listing, and context assembly primitives.
 
-The opt-in `MultiQueryRetriever` keeps the original question, adds a bounded set of alternatives from a host-supplied `QueryExpander`, runs each through the existing scope-aware vector/BM25 recall, then fuses rankings with RRF. Results include query coverage and expander identity to aid inspection. The default `MemoryStore::recall` path is unchanged; this is not a claim of superiority over other RAG systems, and retrieval quality still needs evaluation against representative datasets.
+The opt-in `MultiQueryRetriever` keeps the original question, adds bounded alternatives from a host-supplied `QueryExpander`, runs each through the existing scope-aware vector/BM25 recall, then fuses rankings with RRF. An optional `RerankProvider` (for example, a host-selected cross-encoder) can reorder a bounded candidate pool against the original query. Results retain query coverage, fusion scores, reranker scores, and provider IDs for inspection. The default `MemoryStore::recall` path is unchanged; this is not a claim of superiority over other RAG systems, and retrieval quality still needs evaluation against representative datasets.
 
 The SurrealDB adapter includes:
 
@@ -311,6 +311,7 @@ The SurrealDB adapter includes:
 | `RuleBasedReasoner` | Always available | Extractive memory candidates and offline completion fallback |
 | `HeuristicDecisionProvider` | Always available | Lexical overlap and negation heuristic for conflict checks |
 | `WorldModelProvider` | Host-supplied | Simulates bounded action requests; Uriel validates the forecast shape but does not provide a simulator |
+| `QueryExpander` / `RerankProvider` | Host-supplied | Optional bounded multi-query recall and candidate reranking; no model is bundled |
 | `FastEmbedProvider` | `local-fastembed` feature | Local ONNX embeddings using FastEmbed |
 | `AnthropicProvider` | `hosted-apis` feature | Claude Messages API using `ANTHROPIC_API_KEY` |
 | `GeminiProvider` | `hosted-apis` feature | Gemini Developer API using `GEMINI_API_KEY` |

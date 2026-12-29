@@ -19,6 +19,9 @@ pub use graph::{
     GraphStatus, InMemoryCheckpointStore, StateGraph,
 };
 pub use planning::{ModelBasedPlanningConfig, ModelBasedPlanningGraph};
-pub use rag::{MultiQueryRecall, MultiQueryRetriever, QueryExpander, QueryFusedItem, RagConfig};
+pub use rag::{
+    MultiQueryRecall, MultiQueryRetriever, QueryExpander, QueryFusedItem, RagConfig,
+    RerankDocument, RerankProvider, RerankScore,
+};
 pub use thinking::ThinkingSession;
 pub use world_model::WorldModelSession;
