@@ -96,7 +96,7 @@ This is a product-scope comparison, not a feature-parity claim or performance be
 | [Microsoft AutoGen](https://github.com/microsoft/autogen) | Conversable multi-agent applications and agent/human collaboration | Shared rooms, participant roles, private thinking, evidence-linked messages, and consensus decisions ([discussion API](./crates/uriel-engine/src/discussion.rs)) | Integration boundaries for external agent runners and task handoffs, not a second model/tool runtime. **AutoGen was archived on 2026-11-20; Microsoft points new users to [Microsoft Agent Framework](https://github.com/microsoft/agent-framework).** |
 | [CrewAI](https://docs.crewai.com/en/concepts/agents) | Role-oriented agents, tools, tasks, delegation, crews, and event-driven flows | Room participant roles, graph workflows, shared decisions, and role/capability-routed crew task handoffs with lifecycle events | Integration recipes for host-owned tools and event-driven task execution; capability labels route work but do not grant permissions |
 | [Letta](https://docs.letta.com/configuration/memory) | Stateful agents with inspectable, evolving memory and background memory maintenance | Private thoughts, episodic rooms, typed long-term memories, scoped recall, supersession, and contradiction links ([core memory API](./crates/uriel-core/src/traits.rs)) | Reviewable memory consolidation and a context builder that preserve source lineage and dissent |
-| [Mem0](https://docs.mem0.ai/open-source/overview) | Persistent memory operations, configurable components, filters/reranking, and self-hosted or managed integration | Async `MemoryStore`, lexical/vector hybrid recall, configurable embedding providers, and a SurrealDB adapter | A small integration surface and measured examples; REST, multimodal, and hosted-service parity are not goals for core |
+| [Mem0](https://docs.mem0.ai/open-source/overview) | Persistent memory operations, configurable components, filters/reranking, and self-hosted or managed integration | Async `MemoryStore`, lexical/vector hybrid recall, opt-in bounded multi-query RRF, configurable embedding providers, and a SurrealDB adapter | Reproducible retrieval/context evaluation and measured quality; REST, multimodal, and hosted-service parity are not goals for core |
 
 Build toward these use cases in this order:
 
@@ -191,7 +191,7 @@ flowchart LR
 | Crate | Purpose |
 |---|---|
 | [`uriel-core`](./crates/uriel-core) | Domain types, entity IDs, traits, hybrid scoring, cognitive reranking, and context budgeting |
-| [`uriel-engine`](./crates/uriel-engine) | Private thinking, bounded conversations, role-based crew task handoffs, discussion rooms, consensus, and model-based planning graphs |
+| [`uriel-engine`](./crates/uriel-engine) | Private thinking, bounded conversations, role-based crew task handoffs, discussion rooms, consensus, model-based planning, and multi-query retrieval |
 | [`uriel-providers`](./crates/uriel-providers) | Deterministic embeddings, offline reasoning, conflict heuristics, optional local FastEmbed, and feature-gated Claude/Gemini/Vertex AI APIs |
 | [`uriel-surreal`](./crates/uriel-surreal) | SurrealDB 4.x storage, migrations, event transport, and hybrid recall |
 | [`uriel-cli`](./crates/uriel-cli) | `uriel reason` for bounded quick or deliberate reasoning through GitHub Copilot CLI |
@@ -291,6 +291,8 @@ Uriel defines the integration contract but does not ship a simulator or medical 
 ### Memory and retrieval
 
 The `MemoryStore` contract provides agents with memory upsert and supersession, hybrid recall, graph expansion, contradiction listing, and context assembly primitives.
+
+The opt-in `MultiQueryRetriever` keeps the original question, adds a bounded set of alternatives from a host-supplied `QueryExpander`, runs each through the existing scope-aware vector/BM25 recall, then fuses rankings with RRF. Results include query coverage and expander identity to aid inspection. The default `MemoryStore::recall` path is unchanged; this is not a claim of superiority over other RAG systems, and retrieval quality still needs evaluation against representative datasets.
 
 The SurrealDB adapter includes:
 

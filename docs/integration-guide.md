@@ -9,7 +9,7 @@ Uriel is a library, not a full agent runtime. Your application creates agents an
 | Crate | Use it for | Reference |
 |---|---|---|
 | `uriel-core` | Domain types, IDs, async traits, recall requests, scoring, token budgets, and the world-model provider contract | [`lib.rs`](../crates/uriel-core/src/lib.rs), [`traits.rs`](../crates/uriel-core/src/traits.rs) |
-| `uriel-engine` | Private thinking sessions, discussion rooms, bounded conversations, role-based crew handoffs, consensus evaluation, state graphs, and model-based planning | [`lib.rs`](../crates/uriel-engine/src/lib.rs), [`thinking.rs`](../crates/uriel-engine/src/thinking.rs), [`discussion.rs`](../crates/uriel-engine/src/discussion.rs), [`conversation.rs`](../crates/uriel-engine/src/conversation.rs), [`crew.rs`](../crates/uriel-engine/src/crew.rs), [`graph/`](../crates/uriel-engine/src/graph/), [`planning.rs`](../crates/uriel-engine/src/planning.rs), [`world_model.rs`](../crates/uriel-engine/src/world_model.rs) |
+| `uriel-engine` | Private thinking sessions, discussion rooms, bounded conversations, role-based crew handoffs, consensus evaluation, state graphs, model-based planning, and multi-query retrieval | [`lib.rs`](../crates/uriel-engine/src/lib.rs), [`thinking.rs`](../crates/uriel-engine/src/thinking.rs), [`discussion.rs`](../crates/uriel-engine/src/discussion.rs), [`conversation.rs`](../crates/uriel-engine/src/conversation.rs), [`crew.rs`](../crates/uriel-engine/src/crew.rs), [`graph/`](../crates/uriel-engine/src/graph/), [`planning.rs`](../crates/uriel-engine/src/planning.rs), [`rag.rs`](../crates/uriel-engine/src/rag.rs), [`world_model.rs`](../crates/uriel-engine/src/world_model.rs) |
 | `uriel-providers` | Deterministic/offline providers and optional FastEmbed implementation | [`lib.rs`](../crates/uriel-providers/src/lib.rs), [`fallback.rs`](../crates/uriel-providers/src/fallback.rs) |
 | `uriel-surreal` | SurrealDB-backed `MemoryStore`, schema migration, and embedded event bus | [`lib.rs`](../crates/uriel-surreal/src/lib.rs), [`store.rs`](../crates/uriel-surreal/src/store.rs), [`events.rs`](../crates/uriel-surreal/src/events.rs) |
 | `uriel-cli` | Quick or deliberate Copilot-backed reasoning with an ephemeral Uriel room | [`main.rs`](../crates/uriel-cli/src/main.rs), [`copilot.rs`](../crates/uriel-cli/src/copilot.rs) |
@@ -27,7 +27,7 @@ Workspace dependencies and feature declarations are in the [root manifest](../Ca
 7. **Delegate role-oriented tasks if useful.** Build a `Crew` from room participants, attach routing roles and capability labels, create a `CrewTask`, then call `assign_task`, `delegate_task`, and `complete_task` as your host workflow proceeds. The host executes the task and decides what tools are actually available; capability labels are routing hints, not permission grants.
 8. **Evaluate consensus.** Use `VoteTally` and `evaluate_consensus` to apply the room's chosen policy. The application decides when to collect votes and when to resolve a decision.
 9. **Plan against simulated outcomes when useful.** Implement `WorldModelProvider`, configure `ModelBasedPlanningGraph` with an `LlmProvider`, a `WorldModelSession`, and a finite re-plan budget, then invoke it with a state snapshot and goal. The graph proposes, simulates, evaluates, and may re-plan; `selected_for_review` is not authorization or clinical approval, and no action is executed.
-10. **Recall knowledge.** Call the `MemoryStore` recall and graph/contradiction APIs with a caller-provided `AgentContext`. The application should establish that context from trusted identity and membership data; it is not authentication by itself.
+10. **Recall knowledge.** Call the `MemoryStore` recall and graph/contradiction APIs with a caller-provided `AgentContext`. The application should establish that context from trusted identity and membership data; it is not authentication by itself. For an opt-in multi-query path, wrap the store and embedder with `MultiQueryRetriever` and implement `QueryExpander`; set bounded query/result limits and inspect query coverage in its result.
 11. **Subscribe to events if useful.** Room subscribers receive `TaskAssigned` and `TaskCompleted` lifecycle events. These events include task descriptions and completion results; raw event subscribers can also observe them. The host must control event-bus access and avoid sending secrets in task payloads. `BroadcastEventBus` is transient and bounded, so consumers must not treat it as a durable queue or audit log.
 
 ## State graph flow
@@ -68,6 +68,28 @@ qualified oversight; this graph is not a diagnostic or treatment system and
 does not provide clinical approval. Uriel does not bundle a simulator or
 medical model.
 
+## Multi-query RAG
+
+`MultiQueryRetriever` is an opt-in wrapper that:
+
+1. Keeps the user's original query and requests up to `max_queries - 1`
+   alternatives from `QueryExpander`.
+2. Removes blank and case-insensitive duplicate alternatives.
+3. Embeds each query and calls the existing scope-filtered hybrid recall
+   independently.
+4. Fuses per-query result rankings with RRF and reports query coverage and
+   expander model ID for inspection.
+
+`RagConfig` bounds the number of queries (maximum 16) and results (maximum
+1000); each query is limited to 4096 characters. More query variants increase
+provider and storage work; they do not
+guarantee better retrieval. The original query and alternatives are sent to
+the embedding provider and expander, so hosts should not pass sensitive text
+unless those providers are approved for it. Measure recall, precision, MRR,
+and latency against a representative labeled corpus before selecting
+production defaults. The maintained integration test is
+[`rag.rs`](../crates/uriel-engine/tests/rag.rs).
+
 ## End-to-end reference
 
 The [deliberation integration test](../crates/uriel-engine/tests/deliberation.rs) is the maintained executable reference for registration, room creation, private thought promotion, discussion, evidence relations, voting, consensus, and event checks.
@@ -79,6 +101,8 @@ The [crew integration test](../crates/uriel-engine/tests/crew.rs) demonstrates r
 The [world-model integration test](../crates/uriel-engine/tests/world_model.rs) demonstrates provider invocation, horizon enforcement, forecast validation, and model ID access.
 
 The [planning integration test](../crates/uriel-engine/tests/planning.rs) demonstrates a bounded plan/simulate/evaluate/re-plan cycle, exhausted re-plan behavior, and rejection of malformed reasoning output.
+
+The [multi-query RAG integration test](../crates/uriel-engine/tests/rag.rs) demonstrates query de-duplication, the configured expansion cap, query coverage, and disabled expansion.
 
 The [SurrealDB integration tests](../crates/uriel-surreal/tests/mem_integration.rs) show the in-memory store setup, schema checks, recall, and scope-related behavior. Prefer these references over copying sample code into documentation.
 

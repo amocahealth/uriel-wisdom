@@ -245,7 +245,22 @@ flowchart LR
 ```
 
 ### 7.2 Hybrid Recall Implementation
-Recall combines lexical and vector candidate lists, filters by scope and validity, fuses ranks, and applies cognitive scoring. The maintained SurrealQL queries and scoring flow are implemented in [`uriel-surreal`](../crates/uriel-surreal/src/store.rs) and [`uriel-core`](../crates/uriel-core/src/scoring.rs); use those files as the source of truth rather than copying query text into this design document.
+Base recall combines lexical and vector candidate lists, filters by scope and
+validity, fuses ranks, and applies cognitive scoring. The optional
+`MultiQueryRetriever` in `uriel-engine` adds bounded, host-supplied query
+alternatives; each formulation goes through the same scoped hybrid recall and
+the per-query rankings are fused with a second RRF pass. The result reports
+which formulations were used, the expansion provider ID, per-memory query
+coverage, and the outer RRF score. The maintained SurrealQL queries and scoring
+flow are implemented in [`uriel-surreal`](../crates/uriel-surreal/src/store.rs)
+and [`uriel-core`](../crates/uriel-core/src/scoring.rs); use those files as the
+source of truth rather than copying query text into this design document.
+
+Query expansion is opt-in and can increase embedding and database work up to
+the configured query limit. It may send the original query to the expander;
+hosts remain responsible for privacy controls and provider selection. No
+quality advantage is claimed until evaluated on representative, labeled
+retrieval datasets.
 
 ### 7.3 Composite Cognitive Reranking
 ```text

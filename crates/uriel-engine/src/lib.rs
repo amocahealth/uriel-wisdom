@@ -6,6 +6,7 @@ pub mod crew;
 pub mod discussion;
 pub mod graph;
 pub mod planning;
+pub mod rag;
 pub mod thinking;
 pub mod world_model;
 
@@ -18,5 +19,6 @@ pub use graph::{
     GraphStatus, InMemoryCheckpointStore, StateGraph,
 };
 pub use planning::{ModelBasedPlanningConfig, ModelBasedPlanningGraph};
+pub use rag::{MultiQueryRecall, MultiQueryRetriever, QueryExpander, QueryFusedItem, RagConfig};
 pub use thinking::ThinkingSession;
 pub use world_model::WorldModelSession;
