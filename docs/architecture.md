@@ -66,6 +66,7 @@ flowchart TB
     subgraph Engine["uriel-engine (Orchestration Layer)"]
         TS["ThinkingSession<br/>(private scratchpad)"]
         DR["DiscussionRoom<br/>(turns, phases, voting)"]
+        CS["ConversationalSession<br/>(bounded, explicit agent turns)"]
         SG["StateGraph<br/>(routing, fan-out, checkpoints)"]
         CB["Context assembly<br/>(planned)"]
         CW["Memory consolidation<br/>(planned)"]
@@ -101,7 +102,7 @@ flowchart TB
     DR -. planned .-> CW
     CB -. planned .-> SCORE
     CW -. planned .-> TRAITS
-    TS & DR --> TRAITS
+    TS & DR & CS --> TRAITS
     TS & DR --> SCORE
     Providers -.implements.-> TRAITS
     Store -.implements.-> TRAITS

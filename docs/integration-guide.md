@@ -2,14 +2,14 @@
 
 This guide explains how to compose Uriel's workspace crates into an application. It describes the integration flow and links to the implementation and tests rather than duplicating source examples.
 
-Uriel is a library, not an agent runtime. Your application remains responsible for creating agents, invoking models, scheduling work, authenticating users, and deciding when to ask agents to think or speak.
+Uriel is a library, not a full agent runtime. Your application creates agents and configures providers, schedules work, authenticates users, and decides when to request a turn. `ConversationalSession` can perform one provider-backed reply at a time when explicitly called.
 
 ## Choose the crates
 
 | Crate | Use it for | Reference |
 |---|---|---|
 | `uriel-core` | Domain types, IDs, async traits, recall requests, scoring, and token budgets | [`lib.rs`](../crates/uriel-core/src/lib.rs), [`traits.rs`](../crates/uriel-core/src/traits.rs) |
-| `uriel-engine` | Private thinking sessions, discussion rooms, consensus evaluation, and state graphs | [`lib.rs`](../crates/uriel-engine/src/lib.rs), [`thinking.rs`](../crates/uriel-engine/src/thinking.rs), [`discussion.rs`](../crates/uriel-engine/src/discussion.rs), [`graph/`](../crates/uriel-engine/src/graph/) |
+| `uriel-engine` | Private thinking sessions, discussion rooms, bounded conversational sessions, consensus evaluation, and state graphs | [`lib.rs`](../crates/uriel-engine/src/lib.rs), [`thinking.rs`](../crates/uriel-engine/src/thinking.rs), [`discussion.rs`](../crates/uriel-engine/src/discussion.rs), [`conversation.rs`](../crates/uriel-engine/src/conversation.rs), [`graph/`](../crates/uriel-engine/src/graph/) |
 | `uriel-providers` | Deterministic/offline providers and optional FastEmbed implementation | [`lib.rs`](../crates/uriel-providers/src/lib.rs), [`fallback.rs`](../crates/uriel-providers/src/fallback.rs) |
 | `uriel-surreal` | SurrealDB-backed `MemoryStore`, schema migration, and embedded event bus | [`lib.rs`](../crates/uriel-surreal/src/lib.rs), [`store.rs`](../crates/uriel-surreal/src/store.rs), [`events.rs`](../crates/uriel-surreal/src/events.rs) |
 
@@ -22,9 +22,10 @@ Workspace dependencies and feature declarations are in the [root manifest](../Ca
 3. **Create and register agents.** Use `MemoryStore` operations to persist agent records and create a room with its goal, visibility, turn policy, and consensus policy.
 4. **Keep private work private until ready.** Use `ThinkingSession` to record agent-scoped thoughts; promote selected thoughts to a room when they are ready to become shared discussion.
 5. **Coordinate the discussion.** Use `DiscussionRoom` to join participants, advance phases, post messages, link relations, propose decisions, and record votes.
-6. **Evaluate consensus.** Use `VoteTally` and `evaluate_consensus` to apply the room's chosen policy. The application decides when to collect votes and when to resolve a decision.
-7. **Recall knowledge.** Call the `MemoryStore` recall and graph/contradiction APIs with a caller-provided `AgentContext`. The application should establish that context from trusted identity and membership data; it is not authentication by itself.
-8. **Subscribe to events if useful.** `BroadcastEventBus` supports in-process event consumers. It is transient and bounded, so consumers should not treat it as a durable queue or audit log.
+6. **Run an explicit conversation if useful.** `ConversationalSession` can persist human messages and generate one provider-backed agent reply per call. Configure a maximum agent-turn count, prompt-history length, and output-token limit; supply prior messages when restoring a session. The host remains responsible for authentication, membership checks, and deciding when to request another agent turn.
+7. **Evaluate consensus.** Use `VoteTally` and `evaluate_consensus` to apply the room's chosen policy. The application decides when to collect votes and when to resolve a decision.
+8. **Recall knowledge.** Call the `MemoryStore` recall and graph/contradiction APIs with a caller-provided `AgentContext`. The application should establish that context from trusted identity and membership data; it is not authentication by itself.
+9. **Subscribe to events if useful.** `BroadcastEventBus` supports in-process event consumers. It is transient and bounded, so consumers should not treat it as a durable queue or audit log.
 
 ## State graph flow
 
@@ -44,6 +45,8 @@ For a concrete repository-development example, see [self-upgrade-workflow.md](./
 
 The [deliberation integration test](../crates/uriel-engine/tests/deliberation.rs) is the maintained executable reference for registration, room creation, private thought promotion, discussion, evidence relations, voting, consensus, and event checks.
 
+The [conversation integration test](../crates/uriel-engine/tests/conversation.rs) demonstrates explicitly submitting human messages and stepping two provider-backed agents through a bounded room conversation.
+
 The [SurrealDB integration tests](../crates/uriel-surreal/tests/mem_integration.rs) show the in-memory store setup, schema checks, recall, and scope-related behavior. Prefer these references over copying sample code into documentation.
 
 ## Provider and storage choices
@@ -60,7 +63,7 @@ The current database schema binds a database to an embedding model ID and dimens
 
 - No MCP server, CLI, web UI, scheduler, or hosted control plane is included.
 - No complete application authentication or tenant authorization layer is included.
-- The engine coordinates domain operations but does not invoke external LLMs or run agent loops for you.
+- `ConversationalSession` invokes caller-supplied `LlmProvider` implementations for bounded, manually stepped replies; it is not an autonomous agent runtime, scheduler, or durable transcript loader.
 - `ContextBudget` and `ContextPacket` are available, but a full context-building orchestrator is planned rather than implemented.
 - Event delivery is not durable and does not provide replay.
 - Graph checkpoints are in-memory until a persistent `CheckpointStore` implementation is supplied.
