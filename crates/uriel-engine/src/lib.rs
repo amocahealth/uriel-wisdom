@@ -2,12 +2,14 @@
 
 pub mod consensus;
 pub mod conversation;
+pub mod crew;
 pub mod discussion;
 pub mod graph;
 pub mod thinking;
 
 pub use consensus::{VoteTally, evaluate_consensus};
 pub use conversation::{ConversationConfig, ConversationalAgent, ConversationalSession};
+pub use crew::{Crew, CrewMember, CrewTask, CrewTaskRecord, CrewTaskStatus, TaskAssignment};
 pub use discussion::{DiscussionRoom, MessageDraft};
 pub use graph::{
     CheckpointStore, GraphBuilder, GraphCheckpoint, GraphNode, GraphRoute, GraphRouter, GraphRun,

@@ -167,7 +167,7 @@ pub trait DecisionProvider: Send + Sync {
     async fn check_conflict(&self, a: &str, b: &str) -> Result<ConflictAssessment>;
 }
 
-/// Commit-ordered events emitted across rooms and consolidation workers.
+/// Typed lifecycle events emitted by room operations and workflow coordination.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum UrielEvent {
@@ -208,6 +208,24 @@ pub enum UrielEvent {
         status: DecisionOutcome,
         consensus_score: f32,
     },
+    TaskAssigned {
+        room: RoomId,
+        task_id: String,
+        description: String,
+        required_role: ParticipantRole,
+        required_capabilities: Vec<String>,
+        assigned_by: AgentId,
+        assigned_to: AgentId,
+        previous_assignee: Option<AgentId>,
+        at: DateTime<Utc>,
+    },
+    TaskCompleted {
+        room: RoomId,
+        task_id: String,
+        completed_by: AgentId,
+        result: String,
+        at: DateTime<Utc>,
+    },
     MemoryConsolidated {
         room: Option<RoomId>,
         memory_ids: Vec<MemoryId>,
@@ -216,7 +234,10 @@ pub enum UrielEvent {
 
 pub type EventStream = Pin<Box<dyn Stream<Item = Result<UrielEvent>> + Send>>;
 
-/// Commit-ordered real-time event bus (`broadcast` embedded, `LIVE SELECT` remote).
+/// Real-time event bus (`broadcast` embedded, `LIVE SELECT` remote).
+///
+/// Store-backed operations publish after commit. Workflow events may be
+/// transient and are not a durable queue or authorization boundary.
 #[async_trait]
 pub trait EventBus: Send + Sync {
     async fn subscribe_room(&self, room: &RoomId) -> Result<EventStream>;

@@ -20,7 +20,9 @@ pub fn event_matches_room(event: &UrielEvent, room: &RoomId) -> bool {
         | UrielEvent::MessagePosted { room: r, .. }
         | UrielEvent::DecisionProposed { room: r, .. }
         | UrielEvent::VoteCast { room: r, .. }
-        | UrielEvent::DecisionResolved { room: r, .. } => r == room,
+        | UrielEvent::DecisionResolved { room: r, .. }
+        | UrielEvent::TaskAssigned { room: r, .. }
+        | UrielEvent::TaskCompleted { room: r, .. } => r == room,
         UrielEvent::MemoryConsolidated { room: r, .. } => r.as_ref() == Some(room),
         UrielEvent::EdgeAdded { .. } => true,
     }
@@ -136,7 +138,7 @@ pub mod live {
 #[cfg(test)]
 mod tests {
     use chrono::Utc;
-    use uriel_core::{AgentId, MessageId, MessageKind, RoomPhase};
+    use uriel_core::{AgentId, MessageId, MessageKind, ParticipantRole, RoomPhase};
 
     use super::*;
 
@@ -176,5 +178,34 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(event_matches_room(&got, &room_a));
+    }
+
+    #[test]
+    fn task_events_are_filtered_by_room() {
+        let room_a = RoomId::new();
+        let room_b = RoomId::new();
+        let assigned = UrielEvent::TaskAssigned {
+            room: room_a.clone(),
+            task_id: "task-1".into(),
+            description: "Review the patch".into(),
+            required_role: ParticipantRole::Critic,
+            required_capabilities: vec!["review".into()],
+            assigned_by: AgentId::new(),
+            assigned_to: AgentId::new(),
+            previous_assignee: None,
+            at: Utc::now(),
+        };
+        let completed = UrielEvent::TaskCompleted {
+            room: room_a.clone(),
+            task_id: "task-1".into(),
+            completed_by: AgentId::new(),
+            result: "No blockers found".into(),
+            at: Utc::now(),
+        };
+
+        assert!(event_matches_room(&assigned, &room_a));
+        assert!(event_matches_room(&completed, &room_a));
+        assert!(!event_matches_room(&assigned, &room_b));
+        assert!(!event_matches_room(&completed, &room_b));
     }
 }

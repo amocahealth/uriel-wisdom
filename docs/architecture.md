@@ -67,6 +67,7 @@ flowchart TB
         TS["ThinkingSession<br/>(private scratchpad)"]
         DR["DiscussionRoom<br/>(turns, phases, voting)"]
         CS["ConversationalSession<br/>(bounded, explicit agent turns)"]
+        CR["Crew<br/>(role-based task handoffs)"]
         SG["StateGraph<br/>(routing, fan-out, checkpoints)"]
         CB["Context assembly<br/>(planned)"]
         CW["Memory consolidation<br/>(planned)"]
@@ -102,7 +103,7 @@ flowchart TB
     DR -. planned .-> CW
     CB -. planned .-> SCORE
     CW -. planned .-> TRAITS
-    TS & DR & CS --> TRAITS
+    TS & DR & CS & CR --> TRAITS
     TS & DR --> SCORE
     Providers -.implements.-> TRAITS
     Store -.implements.-> TRAITS

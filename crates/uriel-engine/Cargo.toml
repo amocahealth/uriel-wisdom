@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "Orchestration layer for Uriel: private thinking sessions, discussion rooms, and consensus evaluation"
+description = "Orchestration layer for Uriel: conversations, crew task handoffs, discussion rooms, and consensus"
 
 [dependencies]
 uriel-core.workspace = true

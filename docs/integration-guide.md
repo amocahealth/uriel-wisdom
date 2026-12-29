@@ -9,7 +9,7 @@ Uriel is a library, not a full agent runtime. Your application creates agents an
 | Crate | Use it for | Reference |
 |---|---|---|
 | `uriel-core` | Domain types, IDs, async traits, recall requests, scoring, and token budgets | [`lib.rs`](../crates/uriel-core/src/lib.rs), [`traits.rs`](../crates/uriel-core/src/traits.rs) |
-| `uriel-engine` | Private thinking sessions, discussion rooms, bounded conversational sessions, consensus evaluation, and state graphs | [`lib.rs`](../crates/uriel-engine/src/lib.rs), [`thinking.rs`](../crates/uriel-engine/src/thinking.rs), [`discussion.rs`](../crates/uriel-engine/src/discussion.rs), [`conversation.rs`](../crates/uriel-engine/src/conversation.rs), [`graph/`](../crates/uriel-engine/src/graph/) |
+| `uriel-engine` | Private thinking sessions, discussion rooms, bounded conversations, role-based crew handoffs, consensus evaluation, and state graphs | [`lib.rs`](../crates/uriel-engine/src/lib.rs), [`thinking.rs`](../crates/uriel-engine/src/thinking.rs), [`discussion.rs`](../crates/uriel-engine/src/discussion.rs), [`conversation.rs`](../crates/uriel-engine/src/conversation.rs), [`crew.rs`](../crates/uriel-engine/src/crew.rs), [`graph/`](../crates/uriel-engine/src/graph/) |
 | `uriel-providers` | Deterministic/offline providers and optional FastEmbed implementation | [`lib.rs`](../crates/uriel-providers/src/lib.rs), [`fallback.rs`](../crates/uriel-providers/src/fallback.rs) |
 | `uriel-surreal` | SurrealDB-backed `MemoryStore`, schema migration, and embedded event bus | [`lib.rs`](../crates/uriel-surreal/src/lib.rs), [`store.rs`](../crates/uriel-surreal/src/store.rs), [`events.rs`](../crates/uriel-surreal/src/events.rs) |
 
@@ -23,9 +23,10 @@ Workspace dependencies and feature declarations are in the [root manifest](../Ca
 4. **Keep private work private until ready.** Use `ThinkingSession` to record agent-scoped thoughts; promote selected thoughts to a room when they are ready to become shared discussion.
 5. **Coordinate the discussion.** Use `DiscussionRoom` to join participants, advance phases, post messages, link relations, propose decisions, and record votes.
 6. **Run an explicit conversation if useful.** `ConversationalSession` can persist human messages and generate one provider-backed agent reply per call. Configure a maximum agent-turn count, prompt-history length, and output-token limit; supply prior messages when restoring a session. The host remains responsible for authentication, membership checks, and deciding when to request another agent turn.
-7. **Evaluate consensus.** Use `VoteTally` and `evaluate_consensus` to apply the room's chosen policy. The application decides when to collect votes and when to resolve a decision.
-8. **Recall knowledge.** Call the `MemoryStore` recall and graph/contradiction APIs with a caller-provided `AgentContext`. The application should establish that context from trusted identity and membership data; it is not authentication by itself.
-9. **Subscribe to events if useful.** `BroadcastEventBus` supports in-process event consumers. It is transient and bounded, so consumers should not treat it as a durable queue or audit log.
+7. **Delegate role-oriented tasks if useful.** Build a `Crew` from room participants, attach routing roles and capability labels, create a `CrewTask`, then call `assign_task`, `delegate_task`, and `complete_task` as your host workflow proceeds. The host executes the task and decides what tools are actually available; capability labels are routing hints, not permission grants.
+8. **Evaluate consensus.** Use `VoteTally` and `evaluate_consensus` to apply the room's chosen policy. The application decides when to collect votes and when to resolve a decision.
+9. **Recall knowledge.** Call the `MemoryStore` recall and graph/contradiction APIs with a caller-provided `AgentContext`. The application should establish that context from trusted identity and membership data; it is not authentication by itself.
+10. **Subscribe to events if useful.** Room subscribers receive `TaskAssigned` and `TaskCompleted` lifecycle events. These events include task descriptions and completion results; raw event subscribers can also observe them. The host must control event-bus access and avoid sending secrets in task payloads. `BroadcastEventBus` is transient and bounded, so consumers must not treat it as a durable queue or audit log.
 
 ## State graph flow
 
@@ -47,6 +48,8 @@ The [deliberation integration test](../crates/uriel-engine/tests/deliberation.rs
 
 The [conversation integration test](../crates/uriel-engine/tests/conversation.rs) demonstrates explicitly submitting human messages and stepping two provider-backed agents through a bounded room conversation.
 
+The [crew integration test](../crates/uriel-engine/tests/crew.rs) demonstrates role/capability routing, reassignment, task completion, and room-scoped lifecycle events.
+
 The [SurrealDB integration tests](../crates/uriel-surreal/tests/mem_integration.rs) show the in-memory store setup, schema checks, recall, and scope-related behavior. Prefer these references over copying sample code into documentation.
 
 ## Provider and storage choices
@@ -64,6 +67,8 @@ The current database schema binds a database to an embedding model ID and dimens
 - No MCP server, CLI, web UI, scheduler, or hosted control plane is included.
 - No complete application authentication or tenant authorization layer is included.
 - `ConversationalSession` invokes caller-supplied `LlmProvider` implementations for bounded, manually stepped replies; it is not an autonomous agent runtime, scheduler, or durable transcript loader.
+- `Crew` routes task handoffs and records status in process memory; task state is not persisted by `MemoryStore`, and task/result event payloads are not durable. Persist/checkpoint the workflow in the host if restart recovery is required.
+- Crew capability labels do not invoke tools or grant authorization. The host owns tool execution, identity, membership, and authorization checks.
 - `ContextBudget` and `ContextPacket` are available, but a full context-building orchestrator is planned rather than implemented.
 - Event delivery is not durable and does not provide replay.
 - Graph checkpoints are in-memory until a persistent `CheckpointStore` implementation is supplied.
